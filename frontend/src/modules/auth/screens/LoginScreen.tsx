@@ -26,7 +26,7 @@ export const LoginScreen: React.FC = () => {
     const insets = useSafeAreaInsets();
     const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
     const { colors, themeMode } = useTheme();
-    const { login, isLoading } = useAuth();
+    const { login, loginWithGoogle, isLoading } = useAuth();
     const { showAlert } = useAlert();
     const scrollViewRef = useRef<any>(null);
 
@@ -57,6 +57,21 @@ export const LoginScreen: React.FC = () => {
             navigation.navigate('Entry');
         } catch (err: any) {
             showAlert('error', 'Помилка входу', err.message || 'Не вдалося увійти в акаунт.');
+        }
+    };
+
+    const handleGoogleLogin = async () => {
+        try {
+            await loginWithGoogle();
+            navigation.navigate('Entry');
+        } catch (err: any) {
+            if (err.code !== 'SIGN_IN_CANCELLED') {
+                showAlert(
+                    'error',
+                    'Помилка Google Auth',
+                    err.message || 'Не вдалося увійти через Google.'
+                );
+            }
         }
     };
 
@@ -234,11 +249,11 @@ export const LoginScreen: React.FC = () => {
                                 themeMode === 'dark' ? 'rgba(255, 255, 255, 0.08)' : colors.card,
                             borderColor: colors.borderSubtle,
                         },
+                        isLoading && { opacity: 0.7 },
                     ]}
                     activeOpacity={0.8}
-                    onPress={() =>
-                        showAlert('success', 'Google Auth', 'Тут підключається вхід через Google.')
-                    }
+                    onPress={handleGoogleLogin}
+                    disabled={isLoading}
                 >
                     <Svg width={20} height={20} viewBox="0 0 24 24" style={styles.googleIcon}>
                         <Path

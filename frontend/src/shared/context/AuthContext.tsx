@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { API_BASE_URL } from '../constants/apiConfig';
+import { GoogleSignin } from '@react-native-google-signin/google-signin';
 
 export interface UserProfile {
     id?: string | number;
@@ -20,6 +21,7 @@ interface AuthContextType {
     isLoading: boolean;
     isInitializing: boolean;
     login: (email: string, password: string) => Promise<void>;
+    loginWithGoogle: () => Promise<void>;
     register: (name: string, email: string, password: string) => Promise<void>;
     updateProfile: (payload: UpdateProfilePayload) => Promise<void>;
     deleteAccount: () => Promise<void>;
@@ -30,6 +32,11 @@ const TOKEN_KEY = '@brookivka_auth_token';
 const USER_KEY = '@brookivka_auth_user';
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
+
+GoogleSignin.configure({
+  webClientId: '742514021737-noah296n13ipj700n0ocg6qljmig66q2.apps.googleusercontent.com',
+  offlineAccess: false,
+});
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
     const [user, setUser] = useState<UserProfile | null>(null);
@@ -99,6 +106,35 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             };
 
             await persistSession(authToken, userProfile);
+        } finally {
+            setIsLoading(false);
+        }
+    };
+
+    const loginWithGoogle = async () => {
+        setIsLoading(true);
+        try {
+            await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
+
+            const response = await GoogleSignin.signIn();
+            const idToken = response.data?.idToken;
+
+            if (!idToken) {
+                throw new Error('Не вдалося отримати токен від Google');
+            }
+
+            const backendRes = await fetch(`${API_BASE_URL}/api/auth/google`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ idToken }),
+            });
+
+            const data = await backendRes.json().catch(() => ({}));
+            if (!backendRes.ok) {
+                throw new Error(data.message || 'Помилка перевірки Google-акаунта на сервері');
+            }
+
+            await persistSession(data.token, data.user);
         } finally {
             setIsLoading(false);
         }
@@ -203,6 +239,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 isLoading,
                 isInitializing,
                 login,
+                loginWithGoogle,
                 register,
                 updateProfile,
                 deleteAccount,
