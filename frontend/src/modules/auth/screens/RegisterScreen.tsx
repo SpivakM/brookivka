@@ -26,7 +26,7 @@ export const RegisterScreen: React.FC = () => {
     const insets = useSafeAreaInsets();
     const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
     const { colors, themeMode } = useTheme();
-    const { user, register, updateProfile, deleteAccount, logout, isLoading } = useAuth();
+    const { user, register, loginWithGoogle, updateProfile, deleteAccount, logout, isLoading } = useAuth();
     const { showAlert } = useAlert();
 
     const profileScrollRef = useRef<any>(null);
@@ -104,6 +104,21 @@ export const RegisterScreen: React.FC = () => {
             );
         } catch (err: any) {
             showAlert('error', 'Помилка реєстрації', err.message || 'Не вдалося створити акаунт.');
+        }
+    };
+
+    const handleGoogleRegister = async () => {
+        try {
+            await loginWithGoogle();
+            navigation.navigate('Entry');
+        } catch (err: any) {
+            if (err.code !== 'SIGN_IN_CANCELLED') {
+                showAlert(
+                    'error',
+                    'Помилка Google Auth',
+                    err.message || 'Не вдалося увійти через Google.'
+                );
+            }
         }
     };
 
@@ -681,15 +696,11 @@ export const RegisterScreen: React.FC = () => {
                                 themeMode === 'dark' ? 'rgba(255, 255, 255, 0.08)' : colors.card,
                             borderColor: colors.borderSubtle,
                         },
+                        isLoading && { opacity: 0.7 },
                     ]}
                     activeOpacity={0.8}
-                    onPress={() =>
-                        showAlert(
-                            'success',
-                            'Google Auth',
-                            'Тут підключається реєстрація через Google.'
-                        )
-                    }
+                    onPress={handleGoogleRegister}
+                    disabled={isLoading}
                 >
                     <Svg width={20} height={20} viewBox="0 0 24 24" style={styles.googleIcon}>
                         <Path

@@ -6,6 +6,11 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import com.google.api.client.googleapis.auth.oauth2.GoogleIdToken;
+import com.google.api.client.googleapis.auth.oauth2.GoogleIdTokenVerifier;
+import com.google.api.client.http.javanet.NetHttpTransport;
+import com.google.api.client.json.gson.GsonFactory;
+
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -14,6 +19,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import java.util.Collections;
 
 @RestController
 @RequestMapping("/api/auth")
@@ -32,6 +38,7 @@ public class AuthController {
     public record RegisterRequest(String name, String email, String password) {}
     public record LoginRequest(String email, String password) {}
     public record UpdateProfileRequest(String name, String email, String newPassword) {}
+    public record GoogleLoginRequest(String idToken) {}
 
     @PostMapping("/register")
     public ResponseEntity<?> register(@RequestBody RegisterRequest request) {
@@ -112,9 +119,9 @@ public class AuthController {
         }
 
         User user = userOpt.get();
-        if (!user.getPasswordHash().equals(hashPassword(request.password()))) {
+        if (user.getPasswordHash() == null || !user.getPasswordHash().equals(hashPassword(request.password()))) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                    .body(Map.of("message", "Неправильний пароль для акаунта " + normalizedEmail));
+                    .body(Map.of("message", "Неправильний пароль або акаунт прив'язаний до Google"));
         }
 
         String token = UUID.randomUUID().toString();
@@ -203,7 +210,7 @@ public class AuthController {
                         .body(Map.of("message", "Новий пароль занадто довгий (максимум 100 символів)"));
             }
             String newHash = hashPassword(request.newPassword());
-            if (newHash.equals(user.getPasswordHash())) {
+            if (user.getPasswordHash() != null && newHash.equals(user.getPasswordHash())) {
                 return ResponseEntity.badRequest()
                         .body(Map.of("message", "Новий пароль збігається з поточним — введіть інший"));
             }
@@ -234,6 +241,57 @@ public class AuthController {
 
         userRepository.delete(userOpt.get());
         return ResponseEntity.ok(Map.of("message", "Акаунт остаточно видалено"));
+    }
+
+    @PostMapping("/google")
+    public ResponseEntity<?> googleLogin(@RequestBody GoogleLoginRequest request) {
+        if (request.idToken() == null || request.idToken().isBlank()) {
+            return ResponseEntity.badRequest()
+                    .body(Map.of("message", "Відсутній Google token"));
+        }
+
+        try {
+            GoogleIdTokenVerifier verifier = new GoogleIdTokenVerifier.Builder(
+                    new NetHttpTransport(), GsonFactory.getDefaultInstance())
+                    .setAudience(Collections.singletonList("ВАШ_WEB_CLIENT_ID.apps.googleusercontent.com"))
+                    .build();
+
+            GoogleIdToken idToken = verifier.verify(request.idToken());
+            if (idToken == null) {
+                return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                        .body(Map.of("message", "Недійсний токен Google"));
+            }
+
+            GoogleIdToken.Payload payload = idToken.getPayload();
+            String email = payload.getEmail().trim().toLowerCase();
+            String name = (String) payload.get("name");
+            if (name == null || name.isBlank()) {
+                name = email.split("@")[0];
+            }
+
+            String token = UUID.randomUUID().toString();
+            Optional<User> existingUser = userRepository.findByEmailIgnoreCase(email);
+            User user;
+
+            if (existingUser.isPresent()) {
+                // Користувач вже є — оновлюємо йому authToken
+                user = existingUser.get();
+                user.setAuthToken(token);
+            } else {
+                // Новий користувач — створюємо без пароля (passwordHash = null)
+                user = new User(name.trim(), email, null, token);
+            }
+
+            userRepository.save(user);
+
+            return ResponseEntity.ok(Map.of(
+                    "token", token,
+                    "user", formatUser(user)
+            ));
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(Map.of("message", "Помилка перевірки Google-акаунта"));
+        }
     }
 
     private Optional<User> resolveUserByHeader(String authHeader) {
