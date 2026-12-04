@@ -253,7 +253,7 @@ public class AuthController {
         try {
             GoogleIdTokenVerifier verifier = new GoogleIdTokenVerifier.Builder(
                     new NetHttpTransport(), GsonFactory.getDefaultInstance())
-                    .setAudience(Collections.singletonList("ВАШ_WEB_CLIENT_ID.apps.googleusercontent.com"))
+                    .setAudience(Collections.singletonList("742514021737-noah296n13ipj700n0ocg6qljmig66q2.apps.googleusercontent.com"))
                     .build();
 
             GoogleIdToken idToken = verifier.verify(request.idToken());

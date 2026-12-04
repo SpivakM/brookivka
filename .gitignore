@@ -100,6 +100,7 @@ frontend/.env
 **/android/.idea/
 **/android/app/src/main/jniLibs/
 *.keystore
+!debug.keystore
 !**/android/app/debug.keystore
 
 # iOS
