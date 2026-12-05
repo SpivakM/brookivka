@@ -34,8 +34,8 @@ const USER_KEY = '@brookivka_auth_user';
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 GoogleSignin.configure({
-  webClientId: '742514021737-noah296n13ipj700n0ocg6qljmig66q2.apps.googleusercontent.com',
-  offlineAccess: false,
+    webClientId: '742514021737-noah296n13ipj700n0ocg6qljmig66q2.apps.googleusercontent.com',
+    offlineAccess: false,
 });
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -116,6 +116,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         try {
             await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
 
+            try {
+                await GoogleSignin.signOut();
+            } catch {
+                // Ігноруємо, якщо активної сесії ще не було
+            }
+
             const response = await GoogleSignin.signIn();
             const idToken = response.data?.idToken;
 
@@ -139,7 +145,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             setIsLoading(false);
         }
     };
-
     const register = async (name: string, email: string, password: string) => {
         setIsLoading(true);
         try {
@@ -228,6 +233,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
 
     const logout = async () => {
+        try {
+            await GoogleSignin.signOut();
+        } catch {
+            // Ігноруємо, якщо вхід був виконаний через email/пароль, а не через Google
+        }
         await clearSession();
     };
 
