@@ -18,12 +18,22 @@ interface RouteCardProps {
   item: RouteItem;
   onPress?: (item: RouteItem) => void;
   onInspect?: (item: RouteItem) => void;
+  onSaveBookmark?: (item: RouteItem) => void;
+  isBookmarked?: boolean;
   onEdit?: (item: RouteItem) => void;
   onDelete?: (id: string) => void;
 }
 
 export const RouteCard = React.memo(
-  ({ item, onPress, onInspect, onEdit, onDelete }: RouteCardProps) => {
+  ({
+    item,
+    onPress,
+    onInspect,
+    onSaveBookmark,
+    isBookmarked = false,
+    onEdit,
+    onDelete,
+  }: RouteCardProps) => {
     const { colors, themeMode } = useTheme();
 
     return (
@@ -35,7 +45,6 @@ export const RouteCard = React.memo(
         activeOpacity={0.85}
         onPress={() => onPress?.(item)}
       >
-        {/* Єдина іконка маршруту замість фотографій */}
         <View style={styles.iconBox}>
           <Text style={styles.iconText}>🧭</Text>
         </View>
@@ -59,6 +68,17 @@ export const RouteCard = React.memo(
         </View>
 
         <View style={styles.actionsRow}>
+          {onSaveBookmark && (
+            <TouchableOpacity
+              style={styles.actionBtn}
+              onPress={() => onSaveBookmark(item)}
+              hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+              accessibilityLabel="Зберегти маршрут"
+            >
+              <Text style={styles.actionIcon}>{isBookmarked ? '🔖' : '📑'}</Text>
+            </TouchableOpacity>
+          )}
+
           {onInspect && item.waypoints && item.waypoints.length > 0 && (
             <TouchableOpacity
               style={styles.actionBtn}
