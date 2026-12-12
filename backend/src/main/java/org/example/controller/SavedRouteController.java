@@ -52,7 +52,7 @@ public class SavedRouteController {
         }
 
         List<SavedRoute> rows = savedRouteRepository.findAllByUserIdOrderByCreatedAtDesc(userOpt.get().getId());
-        List> result = new ArrayList<>();
+        List result = new ArrayList<>();
 
         for (SavedRoute row : rows) {
             Map<String, Object> item = new LinkedHashMap<>();
