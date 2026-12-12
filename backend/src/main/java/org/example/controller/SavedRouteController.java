@@ -1,7 +1,7 @@
 package org.example.controller;
 
-import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.type.CollectionType;
 import org.example.entity.SavedRoute;
 import org.example.entity.User;
 import org.example.repository.SavedRouteRepository;
@@ -32,15 +32,30 @@ public class SavedRouteController {
         this.objectMapper = objectMapper;
     }
 
-    public record SaveRouteRequest(
-            String id,
-            String title,
-            String distance,
-            String duration,
-            String rating,
-            Boolean isPreset,
-            List> waypoints
-    ) {}
+    public static class SaveRouteRequest {
+        private String id;
+        private String title;
+        private String distance;
+        private String duration;
+        private String rating;
+        private Boolean isPreset;
+        private List> waypoints;
+
+        public String getId() { return id; }
+        public void setId(String id) { this.id = id; }
+        public String getTitle() { return title; }
+        public void setTitle(String title) { this.title = title; }
+        public String getDistance() { return distance; }
+        public void setDistance(String distance) { this.distance = distance; }
+        public String getDuration() { return duration; }
+        public void setDuration(String duration) { this.duration = duration; }
+        public String getRating() { return rating; }
+        public void setRating(String rating) { this.rating = rating; }
+        public Boolean getIsPreset() { return isPreset; }
+        public void setIsPreset(Boolean isPreset) { this.isPreset = isPreset; }
+        public List> getWaypoints() { return waypoints; }
+        public void setWaypoints(List> waypoints) { this.waypoints = waypoints; }
+    }
 
     @GetMapping
     public ResponseEntity<?> getSavedRoutes(
@@ -84,12 +99,12 @@ public class SavedRouteController {
                     .body(Map.of("message", "Потрібна авторизація для збереження маршруту"));
         }
 
-        if (request.title() == null || request.title().isBlank()) {
+        if (request.getTitle() == null || request.getTitle().isBlank()) {
             return ResponseEntity.badRequest().body(Map.of("message", "Назва маршруту обов'язкова"));
         }
 
-        String routeKey = (request.id() != null && !request.id().isBlank())
-                ? request.id().trim()
+        String routeKey = (request.getId() != null && !request.getId().isBlank())
+                ? request.getId().trim()
                 : "saved-" + UUID.randomUUID();
 
         User user = userOpt.get();
@@ -99,15 +114,15 @@ public class SavedRouteController {
 
         entity.setUser(user);
         entity.setRouteKey(routeKey);
-        entity.setTitle(request.title().trim());
-        entity.setDistance(request.distance() != null ? request.distance() : "—");
-        entity.setDuration(request.duration() != null ? request.duration() : "—");
-        entity.setRating(request.rating());
-        entity.setPreset(Boolean.TRUE.equals(request.isPreset()));
+        entity.setTitle(request.getTitle().trim());
+        entity.setDistance(request.getDistance() != null ? request.getDistance() : "—");
+        entity.setDuration(request.getDuration() != null ? request.getDuration() : "—");
+        entity.setRating(request.getRating());
+        entity.setPreset(Boolean.TRUE.equals(request.getIsPreset()));
 
         try {
             List> safeWaypoints =
-                    request.waypoints() != null ? request.waypoints() : Collections.emptyList();
+                    request.getWaypoints() != null ? request.getWaypoints() : Collections.emptyList();
             entity.setWaypointsJson(objectMapper.writeValueAsString(safeWaypoints));
         } catch (Exception e) {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
@@ -153,12 +168,16 @@ public class SavedRouteController {
         return userRepository.findByAuthToken(token);
     }
 
+    @SuppressWarnings("unchecked")
     private List> parseWaypoints(String json) {
         if (json == null || json.isBlank()) {
             return Collections.emptyList();
         }
         try {
-            return objectMapper.readValue(json, new TypeReference<List>>() {});
+            CollectionType listType = objectMapper
+                    .getTypeFactory()
+                    .constructCollectionType(List.class, Map.class);
+            return objectMapper.readValue(json, listType);
         } catch (Exception e) {
             return Collections.emptyList();
         }
