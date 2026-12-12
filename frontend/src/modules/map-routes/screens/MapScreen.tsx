@@ -26,6 +26,7 @@ import { RouteCard, RouteItem } from '../components/RouteCard';
 import { COLORS } from '../../../shared/constants/theme';
 import { useTheme } from '../../../shared/context/ThemeContext';
 import { useAuth } from '../../../shared/context/AuthContext';
+import { useRoutes } from '../../../shared/context/RoutesContext';
 import { API_CONFIG } from '../../../config/api.config';
 
 export interface BackendLandmark {
@@ -150,13 +151,19 @@ export const MapScreen: React.FC<MapScreenProps> = ({ navigation }) => {
   const [isLoadingLandmarks, setIsLoadingLandmarks] = useState(false);
   const [userLocation, setUserLocation] = useState<Coordinate | null>(null);
 
-  const [customWaypoints, setCustomWaypoints] = useState<BackendLandmark[]>([]);
+  const {
+    pickedRoutes,
+    setPickedRoutes,
+    customWaypoints,
+    setCustomWaypoints,
+    isOptimalMode,
+    setIsOptimalMode,
+  } = useRoutes();
+
   const [routeStats, setRouteStats] = useState<{ distance: number; duration: number } | null>(null);
   const [routeCoordinates, setRouteCoordinates] = useState<Coordinate[]>([]);
-  const [pickedRoutes, setPickedRoutes] = useState<RouteItem[]>([]);
   const [savedRoutes, setSavedRoutes] = useState<RouteItem[]>([]);
   const [isLoadingSaved, setIsLoadingSaved] = useState(false);
-  const [isOptimalMode, setIsOptimalMode] = useState(false);
 
   const [editingRoute, setEditingRoute] = useState<RouteItem | null>(null);
   const [editingTitle, setEditingTitle] = useState('');
