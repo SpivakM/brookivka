@@ -3,6 +3,13 @@ import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { COLORS } from '../../../shared/constants/theme';
 import { useTheme } from '../../../shared/context/ThemeContext';
 import { BackendLandmark } from '../screens/MapScreen';
+import {
+  MapPinIcon,
+  StarIcon,
+  WaypointsListIcon,
+  EditPencilIcon,
+  TrashBinIcon,
+} from './MapIcons';
 
 export type RouteItem = {
   id: string;
@@ -35,18 +42,31 @@ export const RouteCard = React.memo(
     onDelete,
   }: RouteCardProps) => {
     const { colors, themeMode } = useTheme();
+    const isDark = themeMode === 'dark';
+    const iconTint = isDark ? '#E6DEC8' : COLORS.buttonBrown;
 
     return (
       <TouchableOpacity
         style={[
           styles.routeItem,
-          { backgroundColor: themeMode === 'dark' ? colors.card : COLORS.backgroundPergament },
+          { backgroundColor: isDark ? colors.card : COLORS.backgroundPergament },
         ]}
         activeOpacity={0.85}
         onPress={() => onPress?.(item)}
       >
-        <View style={styles.iconBox}>
-          <Text style={styles.iconText}>🧭</Text>
+        {/* Пін на карті замість компаса */}
+        <View
+          style={[
+            styles.iconBox,
+            {
+              backgroundColor: isDark ? 'rgba(212, 175, 55, 0.12)' : 'rgba(139, 90, 43, 0.14)',
+            },
+          ]}
+        >
+          <MapPinIcon
+            accentColor={isDark ? '#D4AF37' : COLORS.buttonBrown}
+            innerColor={isDark ? '#132A1E' : COLORS.backgroundPergament}
+          />
         </View>
 
         <View style={styles.routeInfo}>
@@ -55,14 +75,14 @@ export const RouteCard = React.memo(
           </Text>
           <View style={styles.routeMeta}>
             <Text style={[styles.metaText, { color: colors.textSecondary }]}>{item.distance}</Text>
-            <Text style={[styles.metaText, { color: colors.textSecondary }]}>{item.duration}</Text>
+            <Text style={[styles.metaText, { color: colors.textSecondary }]}>• {item.duration}</Text>
             {item.waypoints && (
               <Text style={[styles.metaText, { color: colors.textSecondary }]}>
                 • {item.waypoints.length} точок
               </Text>
             )}
             {item.rating && (
-              <Text style={[styles.metaText, { color: colors.textSecondary }]}>★ {item.rating}</Text>
+              <Text style={[styles.metaText, { color: '#C99A2E' }]}>★ {item.rating}</Text>
             )}
           </View>
         </View>
@@ -70,12 +90,19 @@ export const RouteCard = React.memo(
         <View style={styles.actionsRow}>
           {onSaveBookmark && (
             <TouchableOpacity
-              style={styles.actionBtn}
+              style={[
+                styles.actionBtn,
+                isBookmarked && styles.actionBtnActive,
+              ]}
               onPress={() => onSaveBookmark(item)}
-              hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+              hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
               accessibilityLabel="Зберегти маршрут"
             >
-              <Text style={styles.actionIcon}>{isBookmarked ? '🔖' : '📑'}</Text>
+              <StarIcon
+                color={isBookmarked ? '#D4AF37' : iconTint}
+                size={17}
+                filled={isBookmarked}
+              />
             </TouchableOpacity>
           )}
 
@@ -83,10 +110,10 @@ export const RouteCard = React.memo(
             <TouchableOpacity
               style={styles.actionBtn}
               onPress={() => onInspect(item)}
-              hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+              hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
               accessibilityLabel="Схема маршруту"
             >
-              <Text style={styles.actionIcon}>📋</Text>
+              <WaypointsListIcon color={iconTint} size={15} />
             </TouchableOpacity>
           )}
 
@@ -94,9 +121,10 @@ export const RouteCard = React.memo(
             <TouchableOpacity
               style={styles.actionBtn}
               onPress={() => onEdit(item)}
-              hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+              hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
+              accessibilityLabel="Перейменувати маршрут"
             >
-              <Text style={styles.actionIcon}>✏️</Text>
+              <EditPencilIcon color={iconTint} size={15} />
             </TouchableOpacity>
           )}
 
@@ -104,9 +132,10 @@ export const RouteCard = React.memo(
             <TouchableOpacity
               style={styles.actionBtn}
               onPress={() => onDelete(item.id)}
-              hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+              hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
+              accessibilityLabel="Видалити маршрут"
             >
-              <Text style={styles.actionIcon}>🗑️</Text>
+              <TrashBinIcon color={isDark ? '#D98A82' : '#9E473E'} size={15} />
             </TouchableOpacity>
           )}
         </View>
@@ -122,35 +151,32 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: COLORS.borderBronze,
     borderRadius: 12,
-    padding: 8,
+    padding: 9,
   },
   iconBox: {
-    width: 46,
-    height: 46,
+    width: 42,
+    height: 42,
     borderRadius: 10,
-    backgroundColor: 'rgba(139, 90, 43, 0.16)',
     borderWidth: 1,
     borderColor: COLORS.borderBronze,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  iconText: {
-    fontSize: 22,
-  },
   routeInfo: {
     flex: 1,
     marginLeft: 10,
+    paddingRight: 4,
   },
   routeTitle: {
     fontSize: 15,
-    fontWeight: 'bold',
+    fontWeight: '700',
     color: COLORS.textDark,
-    marginBottom: 4,
+    marginBottom: 3,
   },
   routeMeta: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 8,
+    gap: 6,
   },
   metaText: {
     fontSize: 12,
@@ -160,13 +186,16 @@ const styles = StyleSheet.create({
   actionsRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    gap: 2,
   },
   actionBtn: {
-    paddingHorizontal: 6,
-    paddingVertical: 4,
+    width: 30,
+    height: 30,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  actionIcon: {
-    fontSize: 15,
+  actionBtnActive: {
+    backgroundColor: 'rgba(212, 175, 55, 0.14)',
   },
 });
