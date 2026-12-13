@@ -23,6 +23,12 @@ import polyline from '@mapbox/polyline';
 import { HeaderWithFilter } from '../../../shared/components/HeaderWithFilter';
 import { FooterNav } from '../../../shared/components/FooterNav';
 import { RouteCard, RouteItem } from '../components/RouteCard';
+import {
+  StarIcon,
+  InfoBadgeIcon,
+  TrashBinIcon,
+  MapPinIcon,
+} from '../components/MapIcons';
 import { COLORS } from '../../../shared/constants/theme';
 import { useTheme } from '../../../shared/context/ThemeContext';
 import { useAuth } from '../../../shared/context/AuthContext';
@@ -139,17 +145,9 @@ interface MapScreenProps {
 
 export const MapScreen: React.FC<MapScreenProps> = ({ navigation }) => {
   const { colors, themeMode } = useTheme();
+  const isDark = themeMode === 'dark';
   const { token, user } = useAuth();
   const isAuthenticated = Boolean(user && token);
-
-  const [searchQuery, setSearchQuery] = useState('');
-  const [isRoutesOpen, setIsRoutesOpen] = useState(false);
-  const [isSavedOpen, setIsSavedOpen] = useState(false);
-  const [isSearchOpen, setIsSearchOpen] = useState(false);
-
-  const [landmarks, setLandmarks] = useState<BackendLandmark[]>([]);
-  const [isLoadingLandmarks, setIsLoadingLandmarks] = useState(false);
-  const [userLocation, setUserLocation] = useState<Coordinate | null>(null);
 
   const {
     pickedRoutes,
@@ -159,6 +157,15 @@ export const MapScreen: React.FC<MapScreenProps> = ({ navigation }) => {
     isOptimalMode,
     setIsOptimalMode,
   } = useRoutes();
+
+  const [searchQuery, setSearchQuery] = useState('');
+  const [isRoutesOpen, setIsRoutesOpen] = useState(false);
+  const [isSavedOpen, setIsSavedOpen] = useState(false);
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
+
+  const [landmarks, setLandmarks] = useState<BackendLandmark[]>([]);
+  const [isLoadingLandmarks, setIsLoadingLandmarks] = useState(false);
+  const [userLocation, setUserLocation] = useState<Coordinate | null>(null);
 
   const [routeStats, setRouteStats] = useState<{ distance: number; duration: number } | null>(null);
   const [routeCoordinates, setRouteCoordinates] = useState<Coordinate[]>([]);
@@ -397,7 +404,7 @@ export const MapScreen: React.FC<MapScreenProps> = ({ navigation }) => {
 
         if (decodedPoints.length > 0) {
           mapRef.current?.fitToCoordinates(decodedPoints, {
-            edgePadding: { top: 80, right: 40, bottom: 120, left: 40 },
+            edgePadding: { top: 80, right: 40, bottom: 145, left: 40 },
             animated: true,
           });
         }
@@ -428,14 +435,38 @@ export const MapScreen: React.FC<MapScreenProps> = ({ navigation }) => {
     setRouteCoordinates([]);
   };
 
-  const isCurrentRouteSaved =
-    customWaypoints.length > 0 &&
-    pickedRoutes.some((route) => {
-      if (!route.waypoints || route.waypoints.length !== customWaypoints.length) {
-        return false;
-      }
-      return route.waypoints.every((wp, index) => wp.id === customWaypoints[index].id);
-    });
+  const isSameWaypoints = (a?: BackendLandmark[], b?: BackendLandmark[]) => {
+    if (!a || !b || a.length !== b.length) return false;
+    return a.every((wp, index) => wp.id === b[index].id);
+  };
+
+  const matchedPickedRoute = React.useMemo(
+    () =>
+      customWaypoints.length > 0
+        ? pickedRoutes.find((r) => isSameWaypoints(r.waypoints, customWaypoints))
+        : undefined,
+    [pickedRoutes, customWaypoints]
+  );
+
+  const matchedSavedRoute = React.useMemo(
+    () =>
+      customWaypoints.length > 0
+        ? savedRoutes.find((r) => isSameWaypoints(r.waypoints, customWaypoints))
+        : undefined,
+    [savedRoutes, customWaypoints]
+  );
+
+  const isCurrentRouteSaved = Boolean(matchedPickedRoute);
+  const isCurrentRouteBookmarked = Boolean(matchedSavedRoute);
+
+  // Динамічний заголовок нижньої панелі замість статичного «Мій маршрут»
+  const activeRouteTitle = React.useMemo(() => {
+    if (customWaypoints.length === 0) return '';
+    if (matchedSavedRoute) return matchedSavedRoute.title;
+    if (matchedPickedRoute) return matchedPickedRoute.title;
+    if (customWaypoints.length === 1) return customWaypoints[0].name;
+    return `${customWaypoints[0].name} → ${customWaypoints[customWaypoints.length - 1].name}`;
+  }, [customWaypoints, matchedSavedRoute, matchedPickedRoute]);
 
   const isRouteBookmarked = useCallback(
     (route: RouteItem) => savedRoutes.some((saved) => saved.id === route.id),
@@ -532,19 +563,19 @@ export const MapScreen: React.FC<MapScreenProps> = ({ navigation }) => {
   };
 
   const handleSaveCurrentCustomToAccount = async () => {
-    if (!isAuthenticated || customWaypoints.length === 0) return;
+    if (!isAuthenticated || customWaypoints.length === 0 || isCurrentRouteBookmarked) return;
 
     const distanceStr = routeStats ? `${routeStats.distance.toFixed(1)} км` : '—';
     const durationStr = routeStats ? `${Math.round(routeStats.duration)} хв` : '—';
     const nextNum = getNextRouteNumber([...savedRoutes, ...pickedRoutes]);
 
     const routeToSave: RouteItem = {
-      id: `saved-${Date.now()}`,
-      title: `Маршрут №${nextNum}`,
+      id: matchedPickedRoute ? matchedPickedRoute.id : `saved-${Date.now()}`,
+      title: matchedPickedRoute ? matchedPickedRoute.title : `Маршрут №${nextNum}`,
       distance: distanceStr,
       duration: durationStr,
       waypoints: [...customWaypoints],
-      isPreset: false,
+      isPreset: Boolean(matchedPickedRoute?.isPreset),
     };
 
     await persistRouteToAccount(routeToSave);
@@ -612,6 +643,10 @@ export const MapScreen: React.FC<MapScreenProps> = ({ navigation }) => {
     return matchesSearch && matchesCategory && matchesSelectedOnly;
   });
 
+  const barBg = isDark ? 'rgba(19, 42, 30, 0.96)' : 'rgba(245, 240, 225, 0.97)';
+  const barTitleColor = isDark ? '#F5F0E1' : COLORS.buttonBrown;
+  const barSubColor = isDark ? '#B9C4BC' : '#5A4A3A';
+
   return (
     <View style={[styles.root, { backgroundColor: colors.background }]}>
       <StatusBar
@@ -645,10 +680,9 @@ export const MapScreen: React.FC<MapScreenProps> = ({ navigation }) => {
             style={[
               styles.searchDropdown,
               {
-                backgroundColor:
-                  themeMode === 'dark'
-                    ? 'rgba(15, 33, 24, 0.98)'
-                    : 'rgba(245, 240, 225, 0.98)',
+                backgroundColor: isDark
+                  ? 'rgba(15, 33, 24, 0.98)'
+                  : 'rgba(245, 240, 225, 0.98)',
               },
             ]}
           >
@@ -717,7 +751,7 @@ export const MapScreen: React.FC<MapScreenProps> = ({ navigation }) => {
                   }}
                   title={
                     isSelected
-                      ? `✅ #${selectedIndex + 1}: ${landmark.name}`
+                      ? `#${selectedIndex + 1}: ${landmark.name}`
                       : `${landmark.name}${landmark.buildYear ? ` (${landmark.buildYear})` : ''}`
                   }
                   description={landmark.description}
@@ -744,7 +778,7 @@ export const MapScreen: React.FC<MapScreenProps> = ({ navigation }) => {
             </View>
           )}
 
-          {/* Панель PICKED ROUTES (для зареєстрованих — з іконкою закладки праворуч) */}
+          {/* Верхня панель PICKED ROUTES із золотою зіркою збережених */}
           <View style={styles.routesHeader}>
             <TouchableOpacity
               style={styles.routesHeaderMainBtn}
@@ -770,7 +804,11 @@ export const MapScreen: React.FC<MapScreenProps> = ({ navigation }) => {
                 }}
                 accessibilityLabel="Збережені маршрути"
               >
-                <Text style={styles.bookmarkTabIcon}>🔖</Text>
+                <StarIcon
+                  color={isSavedOpen ? '#D4AF37' : '#F5F0E1'}
+                  size={18}
+                  filled={isSavedOpen || savedRoutes.length > 0}
+                />
               </TouchableOpacity>
             )}
           </View>
@@ -781,10 +819,9 @@ export const MapScreen: React.FC<MapScreenProps> = ({ navigation }) => {
               style={[
                 styles.dropdownContainer,
                 {
-                  backgroundColor:
-                    themeMode === 'dark'
-                      ? 'rgba(15, 33, 24, 0.96)'
-                      : 'rgba(245, 240, 225, 0.96)',
+                  backgroundColor: isDark
+                    ? 'rgba(15, 33, 24, 0.96)'
+                    : 'rgba(245, 240, 225, 0.96)',
                 },
               ]}
             >
@@ -823,16 +860,15 @@ export const MapScreen: React.FC<MapScreenProps> = ({ navigation }) => {
             </View>
           )}
 
-          {/* Випадаючий список збережених маршрутів акаунту (лише для зареєстрованих) */}
+          {/* Випадаючий список збережених маршрутів акаунту */}
           {isAuthenticated && isSavedOpen && (
             <View
               style={[
                 styles.dropdownContainer,
                 {
-                  backgroundColor:
-                    themeMode === 'dark'
-                      ? 'rgba(15, 33, 24, 0.96)'
-                      : 'rgba(245, 240, 225, 0.96)',
+                  backgroundColor: isDark
+                    ? 'rgba(15, 33, 24, 0.96)'
+                    : 'rgba(245, 240, 225, 0.96)',
                 },
               ]}
             >
@@ -877,77 +913,128 @@ export const MapScreen: React.FC<MapScreenProps> = ({ navigation }) => {
             </View>
           )}
 
-          {/* Нижня панель керування власним маршрутом */}
+          {/* Компактна дворядкова панель керування активним маршрутом із динамічною назвою */}
           {customWaypoints.length > 0 && (
-            <View style={styles.customRouteBar}>
-              <View style={styles.routeInfo}>
+            <View style={[styles.customRouteBar, { backgroundColor: barBg }]}>
+              <View style={styles.customRouteTopRow}>
                 <TouchableOpacity
+                  style={styles.customRouteHeaderLeft}
                   activeOpacity={0.75}
                   onPress={() =>
                     setInspectingRoute({
                       id: 'current-preview',
-                      title: `Поточний маршрут (${customWaypoints.length} точок)`,
+                      title: activeRouteTitle,
                       distance: routeStats ? `${routeStats.distance.toFixed(1)} км` : '—',
                       duration: routeStats ? `${Math.round(routeStats.duration)} хв` : '—',
                       waypoints: customWaypoints,
                     })
                   }
                 >
-                  <Text style={styles.customRouteTitle}>
-                    Мій маршрут ({customWaypoints.length} точок) ℹ️
+                  <Text
+                    style={[styles.customRouteTitle, { color: barTitleColor }]}
+                    numberOfLines={1}
+                  >
+                    {activeRouteTitle}
                   </Text>
+                  <View style={styles.pointsPill}>
+                    <Text style={styles.pointsPillText}>{customWaypoints.length} т.</Text>
+                  </View>
+                  {routeStats && (
+                    <Text style={[styles.customRouteSub, { color: barSubColor }]}>
+                      {routeStats.distance.toFixed(1)} км • {Math.round(routeStats.duration)} хв
+                    </Text>
+                  )}
                 </TouchableOpacity>
 
-                {routeStats && (
-                  <Text style={styles.customRouteSub}>
-                    ~{routeStats.distance.toFixed(1)} км • ~{Math.round(routeStats.duration)} хв пішки
-                  </Text>
-                )}
+                <TouchableOpacity
+                  style={styles.infoIconBtn}
+                  onPress={() =>
+                    setInspectingRoute({
+                      id: 'current-preview',
+                      title: activeRouteTitle,
+                      distance: routeStats ? `${routeStats.distance.toFixed(1)} км` : '—',
+                      duration: routeStats ? `${Math.round(routeStats.duration)} хв` : '—',
+                      waypoints: customWaypoints,
+                    })
+                  }
+                  hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                  accessibilityLabel="Схема поточного маршруту"
+                >
+                  <InfoBadgeIcon color={isDark ? '#D4AF37' : COLORS.buttonBrown} size={20} />
+                </TouchableOpacity>
+              </View>
 
-                {customWaypoints.length >= 2 && (
+              <View style={styles.customRouteBottomRow}>
+                {customWaypoints.length >= 2 ? (
                   <TouchableOpacity
                     style={styles.optimalToggle}
                     activeOpacity={0.8}
                     onPress={() => setIsOptimalMode((prev) => !prev)}
                   >
-                    <Text style={styles.optimalToggleText}>
-                      {isOptimalMode ? '☑️ Оптимальний (від GPS)' : '⬜ Оптимальний маршрут'}
+                    <View
+                      style={[
+                        styles.customCheckbox,
+                        isOptimalMode && styles.customCheckboxChecked,
+                      ]}
+                    >
+                      {isOptimalMode && <View style={styles.customCheckboxDot} />}
+                    </View>
+                    <Text style={[styles.optimalToggleText, { color: barSubColor }]}>
+                      Оптимальний
                     </Text>
                   </TouchableOpacity>
-                )}
-              </View>
-
-              <View style={styles.routeActions}>
-                {isAuthenticated && (
-                  <TouchableOpacity
-                    style={styles.bookmarkSaveBtn}
-                    onPress={handleSaveCurrentCustomToAccount}
-                    accessibilityLabel="Зберегти в акаунт"
-                  >
-                    <Text style={styles.bookmarkSaveBtnText}>🔖</Text>
-                  </TouchableOpacity>
-                )}
-
-                <TouchableOpacity
-                  style={[
-                    styles.selectBtn,
-                    (!routeStats || isCurrentRouteSaved) && styles.selectBtnDisabled,
-                  ]}
-                  onPress={handleSaveCustomRoute}
-                  disabled={!routeStats || isCurrentRouteSaved}
-                >
-                  <Text style={styles.clearBtnText}>
-                    {isCurrentRouteSaved ? '✓ Збережено' : 'Обрати маршрут'}
+                ) : (
+                  <Text style={[styles.hintText, { color: barSubColor }]}>
+                    Оберіть ще локацію
                   </Text>
-                </TouchableOpacity>
+                )}
 
-                <TouchableOpacity
-                  style={styles.trashBtn}
-                  onPress={clearCustomRoute}
-                  accessibilityLabel="Очистити маршрут"
-                >
-                  <Text style={styles.trashBtnText}>🗑️</Text>
-                </TouchableOpacity>
+                <View style={styles.routeActions}>
+                  {isAuthenticated && (
+                    <TouchableOpacity
+                      style={[
+                        styles.iconActionBtn,
+                        isCurrentRouteBookmarked && styles.iconActionBtnActive,
+                      ]}
+                      onPress={handleSaveCurrentCustomToAccount}
+                      disabled={isCurrentRouteBookmarked}
+                      accessibilityLabel="Зберегти в акаунт"
+                    >
+                      <StarIcon
+                        color={
+                          isCurrentRouteBookmarked
+                            ? '#D4AF37'
+                            : isDark
+                              ? '#E6DEC8'
+                              : COLORS.buttonBrown
+                        }
+                        size={17}
+                        filled={isCurrentRouteBookmarked}
+                      />
+                    </TouchableOpacity>
+                  )}
+
+                  <TouchableOpacity
+                    style={[
+                      styles.selectBtn,
+                      (!routeStats || isCurrentRouteSaved) && styles.selectBtnDisabled,
+                    ]}
+                    onPress={handleSaveCustomRoute}
+                    disabled={!routeStats || isCurrentRouteSaved}
+                  >
+                    <Text style={styles.clearBtnText}>
+                      {isCurrentRouteSaved ? 'Обрано' : 'Обрати'}
+                    </Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={styles.trashBtn}
+                    onPress={clearCustomRoute}
+                    accessibilityLabel="Очистити маршрут"
+                  >
+                    <TrashBinIcon color={isDark ? '#E09A92' : '#9E473E'} size={15} />
+                  </TouchableOpacity>
+                </View>
               </View>
             </View>
           )}
@@ -966,8 +1053,7 @@ export const MapScreen: React.FC<MapScreenProps> = ({ navigation }) => {
             style={[
               styles.modalCard,
               {
-                backgroundColor:
-                  themeMode === 'dark' ? colors.card : COLORS.backgroundPergament,
+                backgroundColor: isDark ? colors.card : COLORS.backgroundPergament,
               },
             ]}
           >
@@ -1019,8 +1105,7 @@ export const MapScreen: React.FC<MapScreenProps> = ({ navigation }) => {
             style={[
               styles.schemeModalCard,
               {
-                backgroundColor:
-                  themeMode === 'dark' ? colors.card : COLORS.backgroundPergament,
+                backgroundColor: isDark ? colors.card : COLORS.backgroundPergament,
               },
             ]}
           >
@@ -1062,10 +1147,9 @@ export const MapScreen: React.FC<MapScreenProps> = ({ navigation }) => {
                       style={[
                         styles.stepCard,
                         {
-                          backgroundColor:
-                            themeMode === 'dark'
-                              ? 'rgba(255, 255, 255, 0.05)'
-                              : 'rgba(139, 90, 43, 0.08)',
+                          backgroundColor: isDark
+                            ? 'rgba(255, 255, 255, 0.05)'
+                            : 'rgba(139, 90, 43, 0.08)',
                         },
                       ]}
                     >
@@ -1073,7 +1157,10 @@ export const MapScreen: React.FC<MapScreenProps> = ({ navigation }) => {
                         <Image source={{ uri: wp.photoUrl }} style={styles.stepThumb} />
                       ) : (
                         <View style={[styles.stepThumb, styles.stepThumbFallback]}>
-                          <Text style={{ fontSize: 22 }}>🏛️</Text>
+                          <MapPinIcon
+                            accentColor={COLORS.buttonBrown}
+                            innerColor="#E5DEC9"
+                          />
                         </View>
                       )}
 
@@ -1126,8 +1213,7 @@ export const MapScreen: React.FC<MapScreenProps> = ({ navigation }) => {
             style={[
               styles.modalCard,
               {
-                backgroundColor:
-                  themeMode === 'dark' ? colors.card : COLORS.backgroundPergament,
+                backgroundColor: isDark ? colors.card : COLORS.backgroundPergament,
               },
             ]}
           >
@@ -1149,9 +1235,19 @@ export const MapScreen: React.FC<MapScreenProps> = ({ navigation }) => {
               ]}
               onPress={() => setOnlySelectedOnMap((prev) => !prev)}
             >
-              <Text style={[styles.filterToggleText, { color: colors.textPrimary }]}>
-                {onlySelectedOnMap ? '☑️' : '⬜'} Показувати на карті лише точки мого маршруту
-              </Text>
+              <View style={styles.filterToggleInner}>
+                <View
+                  style={[
+                    styles.customCheckbox,
+                    onlySelectedOnMap && styles.customCheckboxChecked,
+                  ]}
+                >
+                  {onlySelectedOnMap && <View style={styles.customCheckboxDot} />}
+                </View>
+                <Text style={[styles.filterToggleText, { color: colors.textPrimary }]}>
+                  Показувати на карті лише точки мого маршруту
+                </Text>
+              </View>
             </TouchableOpacity>
 
             {availableCategories.length > 0 && (
@@ -1306,18 +1402,15 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
   },
   bookmarkTabBtn: {
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+    width: 44,
+    height: 44,
     borderLeftWidth: 1,
-    borderLeftColor: 'rgba(255, 255, 255, 0.25)',
+    borderLeftColor: 'rgba(255, 255, 255, 0.22)',
     alignItems: 'center',
     justifyContent: 'center',
   },
   bookmarkTabBtnActive: {
-    backgroundColor: 'rgba(0, 0, 0, 0.2)',
-  },
-  bookmarkTabIcon: {
-    fontSize: 15,
+    backgroundColor: 'rgba(19, 42, 30, 0.35)',
   },
   savedDropdownLabel: {
     fontSize: 12,
@@ -1373,79 +1466,145 @@ const styles = StyleSheet.create({
   },
   customRouteBar: {
     position: 'absolute',
-    bottom: 12,
-    left: 12,
-    right: 12,
-    backgroundColor: 'rgba(245, 240, 225, 0.96)',
+    bottom: 10,
+    left: 10,
+    right: 10,
     borderWidth: 1.5,
     borderColor: COLORS.borderBronze,
-    borderRadius: 12,
+    borderRadius: 14,
     paddingVertical: 10,
-    paddingHorizontal: 14,
+    paddingHorizontal: 12,
+    elevation: 8,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.28,
+    shadowRadius: 6,
+    gap: 9,
+  },
+  customRouteTopRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    elevation: 8,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.25,
-    shadowRadius: 5,
   },
-  routeInfo: {
+  customRouteHeaderLeft: {
     flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 7,
   },
   customRouteTitle: {
-    fontSize: 14,
+    fontSize: 14.5,
     fontWeight: '800',
-    color: COLORS.buttonBrown,
+    maxWidth: '62%',
+  },
+  pointsPill: {
+    backgroundColor: 'rgba(139, 90, 43, 0.2)',
+    borderWidth: 1,
+    borderColor: COLORS.borderBronze,
+    borderRadius: 6,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+  },
+  pointsPillText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#D4AF37',
   },
   customRouteSub: {
+    fontSize: 12.5,
+    fontWeight: '600',
+  },
+  infoIconBtn: {
+    paddingLeft: 8,
+  },
+  customRouteBottomRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(139, 90, 43, 0.22)',
+    paddingTop: 8,
+  },
+  optimalToggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+  },
+  customCheckbox: {
+    width: 17,
+    height: 17,
+    borderRadius: 5,
+    borderWidth: 1.5,
+    borderColor: COLORS.borderBronze,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'transparent',
+  },
+  customCheckboxChecked: {
+    backgroundColor: COLORS.buttonBrown,
+    borderColor: '#D4AF37',
+  },
+  customCheckboxDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 2,
+    backgroundColor: '#F5F0E1',
+  },
+  optimalToggleText: {
+    fontSize: 12.5,
+    fontWeight: '600',
+  },
+  hintText: {
     fontSize: 12,
-    color: '#4A4A4A',
-    marginTop: 2,
+    fontStyle: 'italic',
   },
   routeActions: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
   },
-  bookmarkSaveBtn: {
-    backgroundColor: 'rgba(139, 90, 43, 0.16)',
+  iconActionBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 9,
     borderWidth: 1,
     borderColor: COLORS.borderBronze,
-    paddingVertical: 7,
-    paddingHorizontal: 9,
-    borderRadius: 8,
+    backgroundColor: 'rgba(139, 90, 43, 0.14)',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  bookmarkSaveBtnText: {
-    fontSize: 14,
+  iconActionBtnActive: {
+    borderColor: '#D4AF37',
+    backgroundColor: 'rgba(212, 175, 55, 0.16)',
   },
   selectBtn: {
     backgroundColor: COLORS.buttonBrown,
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: 8,
+    height: 34,
+    paddingHorizontal: 13,
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: 'rgba(212, 175, 55, 0.45)',
   },
   selectBtnDisabled: {
     opacity: 0.55,
   },
   clearBtnText: {
     color: COLORS.white,
-    fontSize: 12,
+    fontSize: 12.5,
     fontWeight: '700',
   },
   trashBtn: {
-    backgroundColor: '#A94442',
-    paddingVertical: 7,
-    paddingHorizontal: 9,
-    borderRadius: 8,
+    width: 34,
+    height: 34,
+    borderRadius: 9,
+    borderWidth: 1,
+    borderColor: 'rgba(169, 68, 66, 0.55)',
+    backgroundColor: 'rgba(169, 68, 66, 0.14)',
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  trashBtnText: {
-    fontSize: 14,
   },
   modalBackdrop: {
     flex: 1,
@@ -1501,15 +1660,6 @@ const styles = StyleSheet.create({
     color: COLORS.white,
     fontWeight: '700',
     fontSize: 13,
-  },
-  optimalToggle: {
-    marginTop: 5,
-    alignSelf: 'flex-start',
-  },
-  optimalToggleText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: COLORS.buttonBrown,
   },
   schemeModalCard: {
     width: '100%',
@@ -1652,9 +1802,15 @@ const styles = StyleSheet.create({
   filterToggleRowActive: {
     backgroundColor: 'rgba(139, 90, 43, 0.14)',
   },
+  filterToggleInner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
   filterToggleText: {
     fontSize: 13,
     fontWeight: '600',
+    flex: 1,
   },
   filterSectionLabel: {
     fontSize: 12,
