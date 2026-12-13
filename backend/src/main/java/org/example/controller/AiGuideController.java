@@ -18,8 +18,11 @@ public class AiGuideController {
     }
 
     @PostMapping("/chat")
-    public ResponseEntity<AiChatResponseDto> chat(@RequestBody AiChatRequestDto request) {
-        String reply = groqGuideService.askGuide(request);
+    public ResponseEntity<AiChatResponseDto> chat(
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            @RequestBody AiChatRequestDto request
+    ) {
+        String reply = groqGuideService.askGuide(request, authHeader);
         return ResponseEntity.ok(new AiChatResponseDto(reply));
     }
 }
