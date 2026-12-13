@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   View,
   Text,
@@ -17,6 +17,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { COLORS } from '../../../shared/constants/theme';
 import { FooterNav } from '../../../shared/components/FooterNav';
 import { API_BASE_URL } from '../../../shared/constants/apiConfig';
+import { useAuth } from '../../../shared/context/AuthContext';
 
 // Локальне фонове зображення бруківки
 const COBBLESTONE_BG = require('../../../assets/images/cobblestone_bg.jpg');
@@ -40,6 +41,7 @@ interface AIGuideScreenProps {
 }
 
 export const AIGuideScreen: React.FC<AIGuideScreenProps> = ({ navigation, route }) => {
+  const { token } = useAuth();
   const landmarkName = route?.params?.landmarkName || 'ЛЬВІВСЬКА ОПЕРА';
 
   const landmarkImage =
@@ -60,7 +62,55 @@ export const AIGuideScreen: React.FC<AIGuideScreenProps> = ({ navigation, route 
 
   const [inputText, setInputText] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [suggestedRoutesContext, setSuggestedRoutesContext] = useState<string>('');
   const flatListRef = useRef<FlatList>(null);
+
+  useEffect(() => {
+    const loadSuggestedContext = async () => {
+      try {
+        const res = await fetch(
+          `${API_BASE_URL}/api/landmarks/nearby?lat=49.842957&lng=24.031111&radius=3000`
+        );
+        if (!res.ok) return;
+
+        const allLandmarks: Array<{
+          id: number;
+          name: string;
+          buildYear?: number;
+          architectureStyle?: string;
+        }> = await res.json();
+
+        if (!Array.isArray(allLandmarks) || allLandmarks.length < 2) return;
+
+        const classic = allLandmarks
+          .slice(0, Math.min(4, allLandmarks.length))
+          .map((l) => l.name)
+          .join(' -> ');
+
+        const historicPool = allLandmarks.filter((l) => l.buildYear || l.architectureStyle);
+        const historic = (historicPool.length >= 2 ? historicPool : allLandmarks.slice(1))
+          .slice(0, Math.min(3, allLandmarks.length))
+          .map((l) => l.name)
+          .join(' -> ');
+
+        const expressList =
+          allLandmarks.length >= 4
+            ? [allLandmarks[allLandmarks.length - 1], allLandmarks[0], allLandmarks[1]]
+            : allLandmarks.slice(-2);
+        const express = expressList.map((l) => l.name).join(' -> ');
+
+        setSuggestedRoutesContext(
+          `«Класична прогулянка Львовом» (${classic}); ` +
+          `«Архітектурна спадщина» (${historic}); ` +
+          `«Швидке знайомство з містом» (${express})`
+        );
+      } catch {
+        // Якщо не вдалося підвантажити маршрути — гід продовжить працювати по поточній пам'ятці
+      }
+    };
+
+    loadSuggestedContext();
+  }, []);
 
   const handleSendMessage = async () => {
     const prompt = inputText.trim();
@@ -77,15 +127,21 @@ export const AIGuideScreen: React.FC<AIGuideScreenProps> = ({ navigation, route 
     setIsLoading(true);
 
     try {
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+      };
+      if (token) {
+        headers.Authorization = `Bearer ${token}`;
+      }
+
       const response = await fetch(`${API_BASE_URL}/api/ai-guide/chat`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
+        headers,
         body: JSON.stringify({
           landmarkName,
           context: initialDescription,
           userMessage: prompt,
+          suggestedRoutesContext,
         }),
       });
 
@@ -283,7 +339,7 @@ const styles = StyleSheet.create({
     paddingBottom: 20,
   },
   landmarkCard: {
-    flexDirection: 'column', // було 'row' — тепер фото зверху, а текст суцільно знизу на всю ширину
+    flexDirection: 'column',
     backgroundColor: COLORS.backgroundPergament,
     borderWidth: 2,
     borderColor: COLORS.borderBronze,
@@ -297,14 +353,14 @@ const styles = StyleSheet.create({
     elevation: 4,
   },
   landmarkImage: {
-    width: '100%', // фото розтягується на всю ширину картки
+    width: '100%',
     height: 170,
     borderRadius: 12,
     backgroundColor: '#E0D0B0',
-    marginBottom: 10, // відступ між фото і текстом знизу
+    marginBottom: 10,
   },
   landmarkTextContainer: {
-    width: '100%', // прибрали paddingLeft: 12, щоб текст починався від самого лівого краю
+    width: '100%',
   },
   landmarkDescription: {
     fontSize: 13.5,
