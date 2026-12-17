@@ -1,4 +1,4 @@
-import { Landmark } from '../types/landmark';
+import { Landmark } from '../types/landmark.types';
 
 export type SortOption = 'default' | 'nearest' | 'oldest' | 'newest' | 'alphabetical';
 export type EraOption = 'all' | 'before1600' | '17th' | '18th' | '19th20th';

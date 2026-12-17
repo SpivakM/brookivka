@@ -1,5 +1,5 @@
 import { apiRequest } from '../../../shared/api/apiClient';
-import { Landmark } from '../types/landmark';
+import { Landmark } from '../types/landmark.types';
 
 export const fetchNearbyLandmarks = async (
   lat = 49.8418,

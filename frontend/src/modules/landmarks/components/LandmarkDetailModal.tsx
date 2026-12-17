@@ -14,7 +14,7 @@ import Svg, { Path } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { COLORS } from '../../../shared/constants/theme';
 import { useTheme } from '../../../shared/context/ThemeContext';
-import { Landmark } from '../types/landmark';
+import { Landmark } from '../types/landmark.types';
 
 interface LandmarkDetailModalProps {
   landmark: Landmark | null;

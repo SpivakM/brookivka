@@ -2,7 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { View, Text, StyleSheet, Image, TouchableOpacity } from 'react-native';
 import { COLORS } from '../../../shared/constants/theme';
 import { useTheme } from '../../../shared/context/ThemeContext';
-import { Landmark } from '../types/landmark';
+import { Landmark } from '../types/landmark.types';
 
 interface LandmarkCardProps {
   item: Landmark;

@@ -14,7 +14,7 @@ import { FooterNav } from '../../../shared/components/layout/FooterNav';
 import { COLORS } from '../../../shared/constants/theme';
 import { useTheme } from '../../../shared/context/ThemeContext';
 import { useAlert } from '../../../shared/context/AlertContext';
-import { Landmark } from '../types/landmark';
+import { Landmark } from '../types/landmark.types';
 import { fetchNearbyLandmarks } from '../api/landmarksApi';
 import { LandmarkCard } from '../components/LandmarkCard';
 import { LandmarkDetailModal } from '../components/LandmarkDetailModal';
