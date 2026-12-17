@@ -18,7 +18,6 @@ const ROWS = 4;
 const COLS = 4;
 const TOTAL_STONES = ROWS * COLS;
 
-// Генерація індексів у шаховому порядку (спочатку парні суми координат, потім непарні)
 const generateCheckerboardOrder = (): number[] => {
     const evens: number[] = [];
     const odds: number[] = [];
@@ -39,7 +38,6 @@ const generateCheckerboardOrder = (): number[] => {
 
 const CHECKERBOARD_ORDER = generateCheckerboardOrder();
 
-// Легкий випадковий нахил для кожної цеглинки для ефекту автентичної бруківки
 const STONE_ROTATIONS = [
     '-2deg', '3deg', '-1deg', '2deg',
     '3deg', '-3deg', '2deg', '-2deg',
@@ -58,7 +56,6 @@ export const AnimatedSplashScreen: React.FC<AnimatedSplashScreenProps> = ({
     const screenFade = useRef(new Animated.Value(1)).current;
 
     useEffect(() => {
-        // Анімації цеглинок у порядку шахової дошки
         const orderedStoneAnimations = CHECKERBOARD_ORDER.map((stoneIdx) =>
             Animated.spring(stoneAnimations[stoneIdx], {
                 toValue: 1,
@@ -92,7 +89,6 @@ export const AnimatedSplashScreen: React.FC<AnimatedSplashScreenProps> = ({
         <Animated.View style={[styles.container, { opacity: screenFade }]}>
             <StatusBar barStyle="dark-content" />
 
-            {/* Сітка бруківки */}
             <View style={styles.grid}>
                 {Array.from({ length: ROWS }).map((_, rowIndex) => (
                     <View
@@ -125,7 +121,7 @@ export const AnimatedSplashScreen: React.FC<AnimatedSplashScreenProps> = ({
                                                 {
                                                     translateY: anim.interpolate({
                                                         inputRange: [0, 0.7, 1],
-                                                        outputRange: [-26, 4, 0], // пружний відскок при ударі об поверхню
+                                                        outputRange: [-26, 4, 0],
                                                     }),
                                                 },
                                             ],
@@ -138,7 +134,6 @@ export const AnimatedSplashScreen: React.FC<AnimatedSplashScreenProps> = ({
                 ))}
             </View>
 
-            {/* Текстовий блок */}
             <Animated.View style={[styles.textWrapper, { opacity: textFade }]}>
                 <Text style={styles.title}>brookivka</Text>
                 <Text style={styles.subtitle}>твій гід старим містом</Text>
@@ -154,7 +149,7 @@ const styles = StyleSheet.create({
         left: 0,
         right: 0,
         bottom: 0,
-        backgroundColor: '#F3EBD8', // Теплий золотисто-бежевий пісковик
+        backgroundColor: '#F3EBD8',
         justifyContent: 'center',
         alignItems: 'center',
         zIndex: 9999,
@@ -175,11 +170,11 @@ const styles = StyleSheet.create({
     stone: {
         width: 38,
         height: 24,
-        backgroundColor: '#4A433A', // Насичений камінь теплого базальтового відтінку
+        backgroundColor: '#4A433A',
         borderRadius: 4,
         marginHorizontal: 3,
         borderWidth: 1.5,
-        borderColor: '#E4D5B8', // Золотисто-піщаний шов
+        borderColor: '#E4D5B8',
         elevation: 4,
         shadowColor: '#2F261D',
         shadowOffset: { width: 0, height: 3 },

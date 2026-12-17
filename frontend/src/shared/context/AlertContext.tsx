@@ -3,7 +3,7 @@ import {
     StyledAlertModal,
     StyledAlertState,
     AlertType,
-} from '../components/StyledAlertModal';
+} from '../components/feedback/StyledAlertModal';
 
 interface AlertOptions {
     confirmText?: string;
