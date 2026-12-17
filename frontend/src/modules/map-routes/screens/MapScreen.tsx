@@ -1,5 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { API_BASE_URL } from '../../../shared/constants/apiConfig';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
   View,
   Text,
@@ -9,134 +8,47 @@ import {
   Platform,
   TouchableOpacity,
   PermissionsAndroid,
-  Alert,
   ActivityIndicator,
   Keyboard,
-  Modal,
-  TextInput,
-  Image,
-  ScrollView,
 } from 'react-native';
 import MapView, { Marker, Polyline, PROVIDER_GOOGLE } from 'react-native-maps';
-import polyline from '@mapbox/polyline';
 
-import { HeaderWithFilter } from '../../../shared/components/HeaderWithFilter';
-import { FooterNav } from '../../../shared/components/FooterNav';
-import { RouteCard, RouteItem } from '../components/RouteCard';
-import {
-  StarIcon,
-  InfoBadgeIcon,
-  TrashBinIcon,
-  MapPinIcon,
-} from '../components/MapIcons';
+import { HeaderWithFilter } from '../../../shared/components/layout/HeaderWithFilter';
+import { FooterNav } from '../../../shared/components/layout/FooterNav';
 import { COLORS } from '../../../shared/constants/theme';
 import { useTheme } from '../../../shared/context/ThemeContext';
 import { useAuth } from '../../../shared/context/AuthContext';
 import { useRoutes } from '../../../shared/context/RoutesContext';
-import { API_CONFIG } from '../../../config/api.config';
+import { Coordinates, Landmark } from '../../../shared/types/landmark.types';
 
-export interface BackendLandmark {
-  id: number;
-  name: string;
-  description: string;
-  fullDescription?: string;
-  architectureStyle?: string;
-  buildYear?: number;
-  photoUrl?: string;
-  category?: string;
-  latitude: number;
-  longitude: number;
-}
+import { fetchNearbyLandmarksApi } from '../api/routesApi';
+import { RouteCard } from '../components/RouteCard';
+import { EditRouteModal } from '../components/EditRouteModal';
+import { RouteSchemeModal } from '../components/RouteSchemeModal';
+import { MapFilterModal } from '../components/MapFilterModal';
+import {
+  StarIcon,
+  InfoBadgeIcon,
+  TrashBinIcon,
+} from '../components/MapIcons';
+import { useWalkingRoute } from '../hooks/useWalkingRoute';
+import { useSavedRoutes } from '../hooks/useSavedRoutes';
+import { RouteItem } from '../types/route.types';
+import {
+  buildPresetRoutes,
+  extractLandmarkTags,
+  getNextRouteNumber,
+  isSameWaypoints,
+  LandmarkWithMeta,
+} from '../utils/routeCalculations';
 
-interface Coordinate {
-  latitude: number;
-  longitude: number;
-}
+export type BackendLandmark = Landmark;
 
 const LVIV_INITIAL_REGION = {
   latitude: 49.842957,
   longitude: 24.031111,
   latitudeDelta: 0.015,
   longitudeDelta: 0.015,
-};
-
-const BACKEND_URL = API_BASE_URL;
-
-const estimateWalkStats = (points: BackendLandmark[]) => {
-  if (points.length < 2) return { distance: '0.5 км', duration: '10 хв' };
-
-  let totalKm = 0;
-  for (let i = 0; i < points.length - 1; i++) {
-    const dLat = (points[i + 1].latitude - points[i].latitude) * 111;
-    const dLng =
-      (points[i + 1].longitude - points[i].longitude) *
-      111 *
-      Math.cos((points[i].latitude * Math.PI) / 180);
-    totalKm += Math.sqrt(dLat * dLat + dLng * dLng) * 1.25;
-  }
-
-  const minutes = Math.max(5, Math.round((totalKm / 4.5) * 60));
-  return {
-    distance: `${totalKm.toFixed(1)} км`,
-    duration: `${minutes} хв`,
-  };
-};
-
-const buildPresetRoutes = (allLandmarks: BackendLandmark[]): RouteItem[] => {
-  if (allLandmarks.length < 2) return [];
-
-  const presets: RouteItem[] = [];
-
-  const classicWaypoints = allLandmarks.slice(0, Math.min(4, allLandmarks.length));
-  if (classicWaypoints.length >= 2) {
-    const stats = estimateWalkStats(classicWaypoints);
-    presets.push({
-      id: 'preset-classic',
-      title: 'Класична прогулянка Львовом',
-      distance: stats.distance,
-      duration: stats.duration,
-      rating: '4.9',
-      waypoints: classicWaypoints,
-      isPreset: true,
-    });
-  }
-
-  const historicPool = allLandmarks.filter((l) => l.buildYear || l.architectureStyle);
-  const historicWaypoints = (historicPool.length >= 2 ? historicPool : allLandmarks.slice(1)).slice(
-    0,
-    Math.min(3, allLandmarks.length)
-  );
-  if (historicWaypoints.length >= 2) {
-    const stats = estimateWalkStats(historicWaypoints);
-    presets.push({
-      id: 'preset-architecture',
-      title: 'Архітектурна спадщина',
-      distance: stats.distance,
-      duration: stats.duration,
-      rating: '4.8',
-      waypoints: historicWaypoints,
-      isPreset: true,
-    });
-  }
-
-  const shortWaypoints =
-    allLandmarks.length >= 4
-      ? [allLandmarks[allLandmarks.length - 1], allLandmarks[0], allLandmarks[1]]
-      : allLandmarks.slice(-2);
-  if (shortWaypoints.length >= 2) {
-    const stats = estimateWalkStats(shortWaypoints);
-    presets.push({
-      id: 'preset-express',
-      title: 'Швидке знайомство з містом',
-      distance: stats.distance,
-      duration: stats.duration,
-      rating: '4.8',
-      waypoints: shortWaypoints,
-      isPreset: true,
-    });
-  }
-
-  return presets;
 };
 
 interface MapScreenProps {
@@ -163,14 +75,9 @@ export const MapScreen: React.FC<MapScreenProps> = ({ navigation }) => {
   const [isSavedOpen, setIsSavedOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
 
-  const [landmarks, setLandmarks] = useState<BackendLandmark[]>([]);
+  const [landmarks, setLandmarks] = useState<LandmarkWithMeta[]>([]);
   const [isLoadingLandmarks, setIsLoadingLandmarks] = useState(false);
-  const [userLocation, setUserLocation] = useState<Coordinate | null>(null);
-
-  const [routeStats, setRouteStats] = useState<{ distance: number; duration: number } | null>(null);
-  const [routeCoordinates, setRouteCoordinates] = useState<Coordinate[]>([]);
-  const [savedRoutes, setSavedRoutes] = useState<RouteItem[]>([]);
-  const [isLoadingSaved, setIsLoadingSaved] = useState(false);
+  const [userLocation, setUserLocation] = useState<Coordinates | null>(null);
 
   const [editingRoute, setEditingRoute] = useState<RouteItem | null>(null);
   const [editingTitle, setEditingTitle] = useState('');
@@ -182,56 +89,38 @@ export const MapScreen: React.FC<MapScreenProps> = ({ navigation }) => {
 
   const mapRef = useRef<MapView>(null);
 
-  const fetchSavedRoutes = useCallback(async () => {
-    if (!token) {
-      setSavedRoutes([]);
-      setIsSavedOpen(false);
-      return;
-    }
-
-    try {
-      setIsLoadingSaved(true);
-      const response = await fetch(`${BACKEND_URL}/api/routes/saved`, {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      });
-      if (!response.ok) {
-        return;
-      }
-      const data: RouteItem[] = await response.json();
-      setSavedRoutes(Array.isArray(data) ? data : []);
-    } catch (error) {
-      console.error('Не вдалося завантажити збережені маршрути:', error);
-    } finally {
-      setIsLoadingSaved(false);
-    }
-  }, [token]);
-
-  useEffect(() => {
-    fetchSavedRoutes();
-  }, [fetchSavedRoutes]);
-
-  const extractLandmarkTags = (item: BackendLandmark): string[] => {
-    const rawValues = [item.category, item.architectureStyle].filter(Boolean) as string[];
-    const tags: string[] = [];
-
-    rawValues.forEach((raw) => {
-      raw
-        .split(/[/,;]+/)
-        .map((part) => part.trim())
-        .filter(Boolean)
-        .forEach((cleanTag) => {
-          if (!tags.includes(cleanTag)) {
-            tags.push(cleanTag);
-          }
-        });
+  const fitMapToCoordinates = useCallback((coords: Coordinates[]) => {
+    mapRef.current?.fitToCoordinates(coords, {
+      edgePadding: { top: 80, right: 40, bottom: 145, left: 40 },
+      animated: true,
     });
+  }, []);
 
-    return tags;
-  };
+  const {
+    routeStats,
+    setRouteStats,
+    routeCoordinates,
+    clearRouteData,
+  } = useWalkingRoute({
+    waypoints: customWaypoints,
+    userLocation,
+    isOptimalMode,
+    onRouteReady: fitMapToCoordinates,
+  });
 
-  const availableCategories = React.useMemo(() => {
+  const handleCloseSavedDropdown = useCallback(() => {
+    setIsSavedOpen(false);
+  }, []);
+
+  const {
+    savedRoutes,
+    isLoadingSaved,
+    isRouteBookmarked,
+    persistRouteToAccount,
+    deleteBookmarkedRoute,
+  } = useSavedRoutes(token, handleCloseSavedDropdown);
+
+  const availableCategories = useMemo(() => {
     const set = new Set<string>();
     landmarks.forEach((item) => {
       extractLandmarkTags(item).forEach((tag) => set.add(tag));
@@ -252,7 +141,7 @@ export const MapScreen: React.FC<MapScreenProps> = ({ navigation }) => {
     setOnlySelectedOnMap(false);
   };
 
-  const suggestedRoutes = React.useMemo(() => {
+  const suggestedRoutes = useMemo(() => {
     const presets = buildPresetRoutes(landmarks);
 
     return presets.filter((route) => {
@@ -265,31 +154,13 @@ export const MapScreen: React.FC<MapScreenProps> = ({ navigation }) => {
       const matchesCategory =
         selectedCategories.length === 0 ||
         route.waypoints?.some((wp) => {
-          const wpTags = extractLandmarkTags(wp);
+          const wpTags = extractLandmarkTags(wp as LandmarkWithMeta);
           return selectedCategories.some((cat) => wpTags.includes(cat));
         });
 
       return matchesSearch && matchesCategory;
     });
   }, [landmarks, searchQuery, selectedCategories]);
-
-  const fetchNearbyLandmarks = async (lat: number, lng: number, radius = 3000) => {
-    try {
-      setIsLoadingLandmarks(true);
-      const response = await fetch(
-        `${BACKEND_URL}/api/landmarks/nearby?lat=${lat}&lng=${lng}&radius=${radius}`
-      );
-      if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
-      }
-      const data: BackendLandmark[] = await response.json();
-      setLandmarks(data);
-    } catch (error) {
-      console.error('Не вдалося завантажити пам’ятки:', error);
-    } finally {
-      setIsLoadingLandmarks(false);
-    }
-  };
 
   useEffect(() => {
     const initLocationAndData = async () => {
@@ -298,126 +169,26 @@ export const MapScreen: React.FC<MapScreenProps> = ({ navigation }) => {
           PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION
         );
       }
-      fetchNearbyLandmarks(LVIV_INITIAL_REGION.latitude, LVIV_INITIAL_REGION.longitude, 3000);
+
+      try {
+        setIsLoadingLandmarks(true);
+        const data = await fetchNearbyLandmarksApi(
+          LVIV_INITIAL_REGION.latitude,
+          LVIV_INITIAL_REGION.longitude,
+          3000
+        );
+        setLandmarks(data);
+      } catch (error) {
+        console.error('Не вдалося завантажити пам’ятки:', error);
+      } finally {
+        setIsLoadingLandmarks(false);
+      }
     };
 
     initLocationAndData();
   }, []);
 
-  useEffect(() => {
-    const fetchWalkingRoute = async () => {
-      if (customWaypoints.length === 0) {
-        setRouteCoordinates([]);
-        setRouteStats(null);
-        return;
-      }
-
-      const origin = userLocation || {
-        latitude: customWaypoints[0].latitude,
-        longitude: customWaypoints[0].longitude,
-      };
-
-      const destinationPoint = customWaypoints[customWaypoints.length - 1];
-      const destination = {
-        latitude: destinationPoint.latitude,
-        longitude: destinationPoint.longitude,
-      };
-
-      const intermediatesList = userLocation
-        ? customWaypoints.slice(0, -1)
-        : customWaypoints.slice(1, -1);
-
-      if (
-        origin.latitude === destination.latitude &&
-        origin.longitude === destination.longitude &&
-        intermediatesList.length === 0
-      ) {
-        setRouteCoordinates([]);
-        setRouteStats(null);
-        return;
-      }
-
-      try {
-        const requestBody: any = {
-          origin: {
-            location: {
-              latLng: { latitude: origin.latitude, longitude: origin.longitude },
-            },
-          },
-          destination: {
-            location: {
-              latLng: { latitude: destination.latitude, longitude: destination.longitude },
-            },
-          },
-          travelMode: 'WALK',
-          computeAlternativeRoutes: false,
-        };
-
-        if (intermediatesList.length > 0) {
-          requestBody.intermediates = intermediatesList.map((wp) => ({
-            location: {
-              latLng: { latitude: wp.latitude, longitude: wp.longitude },
-            },
-          }));
-          requestBody.optimizeWaypointOrder = isOptimalMode;
-        }
-
-        const response = await fetch(
-          'https://routes.googleapis.com/directions/v2:computeRoutes',
-          {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'X-Goog-Api-Key': API_CONFIG.googleMapsApiKey,
-              'X-Goog-FieldMask':
-                'routes.duration,routes.distanceMeters,routes.polyline.encodedPolyline,routes.optimizedIntermediateWaypointIndex',
-            },
-            body: JSON.stringify(requestBody),
-          }
-        );
-
-        const data = await response.json();
-
-        if (!response.ok || !data.routes || data.routes.length === 0) {
-          const errMsg = data.error?.message || 'Не вдалося побудувати пішохідний маршрут';
-          throw new Error(errMsg);
-        }
-
-        const route = data.routes[0];
-        const encodedPolyline = route.polyline.encodedPolyline;
-
-        const decodedPoints = polyline.decode(encodedPolyline).map(([lat, lng]) => ({
-          latitude: lat,
-          longitude: lng,
-        }));
-
-        setRouteCoordinates(decodedPoints);
-
-        const distanceKm = (route.distanceMeters || 0) / 1000;
-        const durationSeconds = parseInt((route.duration || '0s').replace('s', ''), 10);
-        const durationMinutes = Math.round(durationSeconds / 60);
-
-        setRouteStats({
-          distance: distanceKm,
-          duration: durationMinutes,
-        });
-
-        if (decodedPoints.length > 0) {
-          mapRef.current?.fitToCoordinates(decodedPoints, {
-            edgePadding: { top: 80, right: 40, bottom: 145, left: 40 },
-            animated: true,
-          });
-        }
-      } catch (error: any) {
-        console.error('Routes API error:', error);
-        Alert.alert('Помилка маршруту', error.message || 'Не вдалося прокласти маршрут');
-      }
-    };
-
-    fetchWalkingRoute();
-  }, [customWaypoints, userLocation, isOptimalMode]);
-
-  const toggleWaypoint = (landmark: BackendLandmark) => {
+  const toggleWaypoint = (landmark: LandmarkWithMeta) => {
     setCustomWaypoints((prev) => {
       const exists = prev.some((item) => item.id === landmark.id);
       if (exists) {
@@ -431,16 +202,10 @@ export const MapScreen: React.FC<MapScreenProps> = ({ navigation }) => {
 
   const clearCustomRoute = () => {
     setCustomWaypoints([]);
-    setRouteStats(null);
-    setRouteCoordinates([]);
+    clearRouteData();
   };
 
-  const isSameWaypoints = (a?: BackendLandmark[], b?: BackendLandmark[]) => {
-    if (!a || !b || a.length !== b.length) return false;
-    return a.every((wp, index) => wp.id === b[index].id);
-  };
-
-  const matchedPickedRoute = React.useMemo(
+  const matchedPickedRoute = useMemo(
     () =>
       customWaypoints.length > 0
         ? pickedRoutes.find((r) => isSameWaypoints(r.waypoints, customWaypoints))
@@ -448,7 +213,7 @@ export const MapScreen: React.FC<MapScreenProps> = ({ navigation }) => {
     [pickedRoutes, customWaypoints]
   );
 
-  const matchedSavedRoute = React.useMemo(
+  const matchedSavedRoute = useMemo(
     () =>
       customWaypoints.length > 0
         ? savedRoutes.find((r) => isSameWaypoints(r.waypoints, customWaypoints))
@@ -459,86 +224,13 @@ export const MapScreen: React.FC<MapScreenProps> = ({ navigation }) => {
   const isCurrentRouteSaved = Boolean(matchedPickedRoute);
   const isCurrentRouteBookmarked = Boolean(matchedSavedRoute);
 
-  // Динамічний заголовок нижньої панелі замість статичного «Мій маршрут»
-  const activeRouteTitle = React.useMemo(() => {
+  const activeRouteTitle = useMemo(() => {
     if (customWaypoints.length === 0) return '';
     if (matchedSavedRoute) return matchedSavedRoute.title;
     if (matchedPickedRoute) return matchedPickedRoute.title;
     if (customWaypoints.length === 1) return customWaypoints[0].name;
     return `${customWaypoints[0].name} → ${customWaypoints[customWaypoints.length - 1].name}`;
   }, [customWaypoints, matchedSavedRoute, matchedPickedRoute]);
-
-  const isRouteBookmarked = useCallback(
-    (route: RouteItem) => savedRoutes.some((saved) => saved.id === route.id),
-    [savedRoutes]
-  );
-
-  const persistRouteToAccount = async (routeToSave: RouteItem) => {
-    if (!token) return;
-
-    try {
-      const response = await fetch(`${BACKEND_URL}/api/routes/saved`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          id: routeToSave.id,
-          title: routeToSave.title,
-          distance: routeToSave.distance,
-          duration: routeToSave.duration,
-          rating: routeToSave.rating,
-          isPreset: Boolean(routeToSave.isPreset),
-          waypoints: routeToSave.waypoints || [],
-        }),
-      });
-
-      if (!response.ok) {
-        throw new Error('Не вдалося зберегти маршрут в акаунт');
-      }
-
-      const savedItem: RouteItem = await response.json();
-      setSavedRoutes((prev) => {
-        const filtered = prev.filter((r) => r.id !== savedItem.id);
-        return [savedItem, ...filtered];
-      });
-    } catch (error: any) {
-      Alert.alert('Помилка збереження', error.message || 'Спробуйте ще раз');
-    }
-  };
-
-  const handleDeleteBookmarkedRoute = async (routeId: string) => {
-    setSavedRoutes((prev) => prev.filter((r) => r.id !== routeId));
-    if (!token) return;
-
-    try {
-      await fetch(`${BACKEND_URL}/api/routes/saved/${encodeURIComponent(routeId)}`, {
-        method: 'DELETE',
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      });
-    } catch (error) {
-      console.error('Помилка видалення збереженого маршруту:', error);
-    }
-  };
-
-  const getNextRouteNumber = (routes: RouteItem[]) => {
-    let maxNumber = 0;
-
-    routes.forEach((r) => {
-      const match = r.title.trim().match(/^Маршрут №(\d+)$/i);
-      if (match) {
-        const num = parseInt(match[1], 10);
-        if (num > maxNumber) {
-          maxNumber = num;
-        }
-      }
-    });
-
-    return maxNumber + 1;
-  };
 
   const handleSaveCustomRoute = () => {
     if (customWaypoints.length === 0 || isCurrentRouteSaved) return;
@@ -623,7 +315,7 @@ export const MapScreen: React.FC<MapScreenProps> = ({ navigation }) => {
     setEditingTitle('');
   };
 
-  const handleDeleteSavedRoute = (id: string) => {
+  const handleDeletePickedRoute = (id: string) => {
     setPickedRoutes((prev) => prev.filter((item) => item.id !== id));
   };
 
@@ -778,7 +470,6 @@ export const MapScreen: React.FC<MapScreenProps> = ({ navigation }) => {
             </View>
           )}
 
-          {/* Верхня панель PICKED ROUTES із золотою зіркою збережених */}
           <View style={styles.routesHeader}>
             <TouchableOpacity
               style={styles.routesHeaderMainBtn}
@@ -813,7 +504,6 @@ export const MapScreen: React.FC<MapScreenProps> = ({ navigation }) => {
             )}
           </View>
 
-          {/* Випадаючий список PICKED ROUTES */}
           {isRoutesOpen && (
             <View
               style={[
@@ -838,7 +528,7 @@ export const MapScreen: React.FC<MapScreenProps> = ({ navigation }) => {
                     onSaveBookmark={isAuthenticated ? persistRouteToAccount : undefined}
                     isBookmarked={isAuthenticated ? isRouteBookmarked(item) : false}
                     onEdit={handleOpenEditRoute}
-                    onDelete={handleDeleteSavedRoute}
+                    onDelete={handleDeletePickedRoute}
                   />
                 )}
                 keyExtractor={(item) => item.id}
@@ -860,7 +550,6 @@ export const MapScreen: React.FC<MapScreenProps> = ({ navigation }) => {
             </View>
           )}
 
-          {/* Випадаючий список збережених маршрутів акаунту */}
           {isAuthenticated && isSavedOpen && (
             <View
               style={[
@@ -890,7 +579,7 @@ export const MapScreen: React.FC<MapScreenProps> = ({ navigation }) => {
                         setIsSavedOpen(false);
                         setInspectingRoute(route);
                       }}
-                      onDelete={handleDeleteBookmarkedRoute}
+                      onDelete={deleteBookmarkedRoute}
                     />
                   )}
                   keyExtractor={(item) => item.id}
@@ -913,7 +602,6 @@ export const MapScreen: React.FC<MapScreenProps> = ({ navigation }) => {
             </View>
           )}
 
-          {/* Компактна дворядкова панель керування активним маршрутом із динамічною назвою */}
           {customWaypoints.length > 0 && (
             <View style={[styles.customRouteBar, { backgroundColor: barBg }]}>
               <View style={styles.customRouteTopRow}>
@@ -1041,255 +729,39 @@ export const MapScreen: React.FC<MapScreenProps> = ({ navigation }) => {
         </View>
       </View>
 
-      {/* Модальне вікно редагування назви маршруту */}
-      <Modal
+      <EditRouteModal
         visible={Boolean(editingRoute)}
-        transparent={true}
-        animationType="fade"
-        onRequestClose={() => setEditingRoute(null)}
-      >
-        <View style={styles.modalBackdrop}>
-          <View
-            style={[
-              styles.modalCard,
-              {
-                backgroundColor: isDark ? colors.card : COLORS.backgroundPergament,
-              },
-            ]}
-          >
-            <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>
-              Назва маршруту
-            </Text>
-            <TextInput
-              style={[
-                styles.modalInput,
-                {
-                  color: colors.textPrimary,
-                  borderColor: COLORS.borderBronze,
-                },
-              ]}
-              value={editingTitle}
-              onChangeText={setEditingTitle}
-              placeholder="Введіть назву маршруту..."
-              placeholderTextColor={COLORS.borderBronze}
-              autoFocus={true}
-              selectTextOnFocus={true}
-            />
-            <View style={styles.modalButtons}>
-              <TouchableOpacity
-                style={styles.modalCancelBtn}
-                onPress={() => setEditingRoute(null)}
-              >
-                <Text style={styles.modalCancelText}>Скасувати</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.modalSaveBtn}
-                onPress={handleConfirmEditTitle}
-              >
-                <Text style={styles.modalSaveText}>Зберегти</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </View>
-      </Modal>
+        title={editingTitle}
+        onChangeTitle={setEditingTitle}
+        onClose={() => setEditingRoute(null)}
+        onConfirm={handleConfirmEditTitle}
+      />
 
-      {/* Модальне вікно міні-схеми маршруту */}
-      <Modal
-        visible={Boolean(inspectingRoute)}
-        transparent={true}
-        animationType="slide"
-        onRequestClose={() => setInspectingRoute(null)}
-      >
-        <View style={styles.modalBackdrop}>
-          <View
-            style={[
-              styles.schemeModalCard,
-              {
-                backgroundColor: isDark ? colors.card : COLORS.backgroundPergament,
-              },
-            ]}
-          >
-            <View style={styles.schemeHeader}>
-              <View style={{ flex: 1, paddingRight: 8 }}>
-                <Text style={[styles.schemeTitle, { color: colors.textPrimary }]} numberOfLines={2}>
-                  {inspectingRoute?.title}
-                </Text>
-                <Text style={styles.schemeSubtitle}>
-                  {inspectingRoute?.distance} • {inspectingRoute?.duration} •{' '}
-                  {inspectingRoute?.waypoints?.length || 0} локацій
-                </Text>
-              </View>
-              <TouchableOpacity
-                style={styles.schemeCloseBtn}
-                onPress={() => setInspectingRoute(null)}
-              >
-                <Text style={styles.schemeCloseText}>✕</Text>
-              </TouchableOpacity>
-            </View>
+      <RouteSchemeModal
+        route={inspectingRoute}
+        onClose={() => setInspectingRoute(null)}
+        onApplyRoute={(route) => {
+          if (route.id !== 'current-preview') {
+            if (route.isPreset) {
+              handlePickSuggestedRoute(route);
+            } else {
+              handleSelectSavedRoute(route);
+            }
+          }
+        }}
+      />
 
-            <ScrollView
-              style={styles.schemeScroll}
-              showsVerticalScrollIndicator={true}
-              contentContainerStyle={styles.schemeListContent}
-            >
-              {inspectingRoute?.waypoints?.map((wp, index, arr) => {
-                const isLast = index === arr.length - 1;
-                return (
-                  <View key={`${wp.id}-${index}`} style={styles.stepRow}>
-                    <View style={styles.stepTimelineCol}>
-                      <View style={styles.stepCircle}>
-                        <Text style={styles.stepCircleText}>{index + 1}</Text>
-                      </View>
-                      {!isLast && <View style={styles.stepConnectorLine} />}
-                    </View>
-
-                    <View
-                      style={[
-                        styles.stepCard,
-                        {
-                          backgroundColor: isDark
-                            ? 'rgba(255, 255, 255, 0.05)'
-                            : 'rgba(139, 90, 43, 0.08)',
-                        },
-                      ]}
-                    >
-                      {wp.photoUrl ? (
-                        <Image source={{ uri: wp.photoUrl }} style={styles.stepThumb} />
-                      ) : (
-                        <View style={[styles.stepThumb, styles.stepThumbFallback]}>
-                          <MapPinIcon
-                            accentColor={COLORS.buttonBrown}
-                            innerColor="#E5DEC9"
-                          />
-                        </View>
-                      )}
-
-                      <View style={styles.stepInfo}>
-                        <Text style={[styles.stepName, { color: colors.textPrimary }]}>
-                          {wp.name}
-                        </Text>
-                        {(wp.buildYear || wp.architectureStyle) && (
-                          <Text style={[styles.stepMeta, { color: colors.textSecondary }]}>
-                            {[wp.architectureStyle, wp.buildYear ? `${wp.buildYear} р.` : null]
-                              .filter(Boolean)
-                              .join(' • ')}
-                          </Text>
-                        )}
-                      </View>
-                    </View>
-                  </View>
-                );
-              })}
-            </ScrollView>
-
-            <TouchableOpacity
-              style={styles.schemeApplyBtn}
-              onPress={() => {
-                if (inspectingRoute && inspectingRoute.id !== 'current-preview') {
-                  if (inspectingRoute.isPreset) {
-                    handlePickSuggestedRoute(inspectingRoute);
-                  } else {
-                    handleSelectSavedRoute(inspectingRoute);
-                  }
-                }
-                setInspectingRoute(null);
-              }}
-            >
-              <Text style={styles.schemeApplyText}>Показати на карті</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
-
-      {/* Модальне вікно фільтрації */}
-      <Modal
+      <MapFilterModal
         visible={isFilterOpen}
-        transparent={true}
-        animationType="fade"
-        onRequestClose={() => setIsFilterOpen(false)}
-      >
-        <View style={styles.modalBackdrop}>
-          <View
-            style={[
-              styles.modalCard,
-              {
-                backgroundColor: isDark ? colors.card : COLORS.backgroundPergament,
-              },
-            ]}
-          >
-            <View style={styles.filterHeader}>
-              <Text style={[styles.modalTitle, { color: colors.textPrimary, marginBottom: 0 }]}>
-                Фільтр локацій
-              </Text>
-              {activeFilterCount > 0 && (
-                <TouchableOpacity onPress={resetFilters}>
-                  <Text style={styles.resetFilterText}>Скинути все</Text>
-                </TouchableOpacity>
-              )}
-            </View>
-
-            <TouchableOpacity
-              style={[
-                styles.filterToggleRow,
-                onlySelectedOnMap && styles.filterToggleRowActive,
-              ]}
-              onPress={() => setOnlySelectedOnMap((prev) => !prev)}
-            >
-              <View style={styles.filterToggleInner}>
-                <View
-                  style={[
-                    styles.customCheckbox,
-                    onlySelectedOnMap && styles.customCheckboxChecked,
-                  ]}
-                >
-                  {onlySelectedOnMap && <View style={styles.customCheckboxDot} />}
-                </View>
-                <Text style={[styles.filterToggleText, { color: colors.textPrimary }]}>
-                  Показувати на карті лише точки мого маршруту
-                </Text>
-              </View>
-            </TouchableOpacity>
-
-            {availableCategories.length > 0 && (
-              <>
-                <Text style={[styles.filterSectionLabel, { color: colors.textSecondary }]}>
-                  Категорії та стилі:
-                </Text>
-                <View style={styles.chipsWrap}>
-                  {availableCategories.map((cat) => {
-                    const isActive = selectedCategories.includes(cat);
-                    return (
-                      <TouchableOpacity
-                        key={cat}
-                        style={[styles.filterChip, isActive && styles.filterChipActive]}
-                        onPress={() => toggleCategoryFilter(cat)}
-                      >
-                        <Text
-                          style={[
-                            styles.filterChipText,
-                            isActive && styles.filterChipTextActive,
-                          ]}
-                        >
-                          {cat}
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
-              </>
-            )}
-
-            <View style={[styles.modalButtons, { marginTop: 16 }]}>
-              <TouchableOpacity
-                style={styles.modalSaveBtn}
-                onPress={() => setIsFilterOpen(false)}
-              >
-                <Text style={styles.modalSaveText}>Застосувати</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </View>
-      </Modal>
+        activeFilterCount={activeFilterCount}
+        onlySelectedOnMap={onlySelectedOnMap}
+        availableCategories={availableCategories}
+        selectedCategories={selectedCategories}
+        onToggleOnlySelected={() => setOnlySelectedOnMap((prev) => !prev)}
+        onToggleCategory={toggleCategoryFilter}
+        onReset={resetFilters}
+        onClose={() => setIsFilterOpen(false)}
+      />
 
       <FooterNav
         navigation={navigation}
@@ -1605,242 +1077,5 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(169, 68, 66, 0.14)',
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.55)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 24,
-  },
-  modalCard: {
-    width: '100%',
-    borderRadius: 16,
-    borderWidth: 1.5,
-    borderColor: COLORS.borderBronze,
-    padding: 18,
-  },
-  modalTitle: {
-    fontSize: 16,
-    fontWeight: '800',
-    marginBottom: 12,
-  },
-  modalInput: {
-    borderWidth: 1,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 15,
-    marginBottom: 14,
-  },
-  modalButtons: {
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-    gap: 10,
-  },
-  modalCancelBtn: {
-    paddingVertical: 8,
-    paddingHorizontal: 14,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: COLORS.borderBronze,
-  },
-  modalCancelText: {
-    color: COLORS.buttonBrown,
-    fontWeight: '700',
-    fontSize: 13,
-  },
-  modalSaveBtn: {
-    backgroundColor: COLORS.buttonBrown,
-    paddingVertical: 8,
-    paddingHorizontal: 16,
-    borderRadius: 8,
-  },
-  modalSaveText: {
-    color: COLORS.white,
-    fontWeight: '700',
-    fontSize: 13,
-  },
-  schemeModalCard: {
-    width: '100%',
-    maxHeight: '80%',
-    borderRadius: 18,
-    borderWidth: 1.5,
-    borderColor: COLORS.borderBronze,
-    padding: 16,
-  },
-  schemeHeader: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(139, 90, 43, 0.25)',
-    paddingBottom: 10,
-    marginBottom: 12,
-  },
-  schemeTitle: {
-    fontSize: 17,
-    fontWeight: '800',
-  },
-  schemeSubtitle: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: COLORS.buttonBrown,
-    marginTop: 3,
-  },
-  schemeCloseBtn: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    backgroundColor: 'rgba(139, 90, 43, 0.15)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  schemeCloseText: {
-    fontSize: 14,
-    fontWeight: '800',
-    color: COLORS.buttonBrown,
-  },
-  schemeScroll: {
-    maxHeight: 380,
-  },
-  schemeListContent: {
-    paddingVertical: 4,
-  },
-  stepRow: {
-    flexDirection: 'row',
-    alignItems: 'stretch',
-  },
-  stepTimelineCol: {
-    width: 32,
-    alignItems: 'center',
-  },
-  stepCircle: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    backgroundColor: COLORS.buttonBrown,
-    alignItems: 'center',
-    justifyContent: 'center',
-    zIndex: 2,
-  },
-  stepCircleText: {
-    color: COLORS.white,
-    fontSize: 12,
-    fontWeight: '800',
-  },
-  stepConnectorLine: {
-    width: 2,
-    flex: 1,
-    backgroundColor: '#FF9800',
-    marginVertical: 2,
-  },
-  stepCard: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: 'rgba(139, 90, 43, 0.35)',
-    borderRadius: 12,
-    padding: 8,
-    marginLeft: 8,
-    marginBottom: 10,
-  },
-  stepThumb: {
-    width: 54,
-    height: 54,
-    borderRadius: 8,
-    backgroundColor: '#E5DEC9',
-  },
-  stepThumbFallback: {
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  stepInfo: {
-    flex: 1,
-    marginLeft: 10,
-  },
-  stepName: {
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  stepMeta: {
-    fontSize: 12,
-    marginTop: 3,
-  },
-  schemeApplyBtn: {
-    marginTop: 12,
-    backgroundColor: COLORS.buttonBrown,
-    paddingVertical: 11,
-    borderRadius: 10,
-    alignItems: 'center',
-  },
-  schemeApplyText: {
-    color: COLORS.white,
-    fontSize: 14,
-    fontWeight: '800',
-  },
-  filterHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 14,
-  },
-  resetFilterText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#A94442',
-  },
-  filterToggleRow: {
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: COLORS.borderBronze,
-    marginBottom: 14,
-  },
-  filterToggleRowActive: {
-    backgroundColor: 'rgba(139, 90, 43, 0.14)',
-  },
-  filterToggleInner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  filterToggleText: {
-    fontSize: 13,
-    fontWeight: '600',
-    flex: 1,
-  },
-  filterSectionLabel: {
-    fontSize: 12,
-    fontWeight: '700',
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-    marginBottom: 8,
-  },
-  chipsWrap: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  filterChip: {
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: COLORS.borderBronze,
-  },
-  filterChipActive: {
-    backgroundColor: COLORS.buttonBrown,
-    borderColor: COLORS.buttonBrown,
-  },
-  filterChipText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: COLORS.buttonBrown,
-  },
-  filterChipTextActive: {
-    color: COLORS.white,
   },
 });

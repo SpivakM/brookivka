@@ -7,7 +7,6 @@ interface IconProps {
     filled?: boolean;
 }
 
-/** Локаційний пін на карті (замість компаса/шляху в картці маршруту) */
 export const MapPinIcon: React.FC<{ accentColor?: string; innerColor?: string }> = ({
     accentColor = '#D4AF37',
     innerColor = '#132A1E',
@@ -28,7 +27,6 @@ export const MapPinIcon: React.FC<{ accentColor?: string; innerColor?: string }>
     </View>
 );
 
-/** Класична зірка для збережених маршрутів (контурна або заповнена) */
 export const StarIcon: React.FC<IconProps> = ({
     color = '#D4AF37',
     size = 18,
@@ -47,7 +45,6 @@ export const StarIcon: React.FC<IconProps> = ({
     </Text>
 );
 
-/** Іконка списку точок маршруту */
 export const WaypointsListIcon: React.FC<IconProps> = ({ color = '#E6DEC8', size = 16 }) => (
     <View style={{ width: size, height: size, justifyContent: 'space-between', paddingVertical: 2 }}>
         {[0, 1, 2].map((row) => (
@@ -59,7 +56,6 @@ export const WaypointsListIcon: React.FC<IconProps> = ({ color = '#E6DEC8', size
     </View>
 );
 
-/** Іконка редагування */
 export const EditPencilIcon: React.FC<IconProps> = ({ color = '#E6DEC8', size = 16 }) => (
     <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
         <View
@@ -86,7 +82,6 @@ export const EditPencilIcon: React.FC<IconProps> = ({ color = '#E6DEC8', size = 
     </View>
 );
 
-/** Іконка видалення */
 export const TrashBinIcon: React.FC<IconProps> = ({ color = '#E6DEC8', size = 16 }) => (
     <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
         <View
@@ -129,7 +124,6 @@ export const TrashBinIcon: React.FC<IconProps> = ({ color = '#E6DEC8', size = 16
     </View>
 );
 
-/** Стриманий круглий бейдж інформації */
 export const InfoBadgeIcon: React.FC<IconProps> = ({ color = '#8B5A2B', size = 18 }) => (
     <View
         style={{
