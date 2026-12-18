@@ -26,6 +26,7 @@
 
 - [Infrastructure and deployment plan](INFRASTRUCTURE_IMPLEMENTATION_PLAN.md)
 - [Testing and quality plan](TESTING_IMPLEMENTATION_PLAN.md)
+- [Running the tests](TESTING.md)
 - [Release process](RELEASE_PROCESS.md)
 - [Operations runbook](OPERATIONS_RUNBOOK.md)
 - [Security policy](../SECURITY.md)
