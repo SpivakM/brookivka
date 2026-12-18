@@ -1,13 +1,16 @@
 /**
  * @format
  */
-
 import React from 'react';
-import ReactTestRenderer from 'react-test-renderer';
+import { render, act } from '@testing-library/react-native';
 import App from '../App';
 
-test('renders correctly', async () => {
-  await ReactTestRenderer.act(() => {
-    ReactTestRenderer.create(<App />);
+jest.useFakeTimers();
+
+test('renders the whole app tree without crashing', async () => {
+  const screen = await render(<App />);
+  await act(async () => {
+    jest.advanceTimersByTime(100);
   });
+  screen.unmount();
 });

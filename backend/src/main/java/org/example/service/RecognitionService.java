@@ -51,7 +51,7 @@ public class RecognitionService {
         if (image == null || image.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Image file is required");
         }
-        if (latitude < -90.0 || latitude > 90.0 || longitude < -180.0 || longitude < -180.0) {
+        if (latitude < -90.0 || latitude > 90.0 || longitude < -180.0 || longitude > 180.0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid GPS coordinates");
         }
 
