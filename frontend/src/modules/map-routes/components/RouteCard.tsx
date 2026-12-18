@@ -2,7 +2,7 @@ import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { COLORS } from '../../../shared/constants/theme';
 import { useTheme } from '../../../shared/context/ThemeContext';
-import { BackendLandmark } from '../screens/MapScreen';
+import { RouteItem } from '../types/route.types';
 import {
   MapPinIcon,
   StarIcon,
@@ -11,15 +11,7 @@ import {
   TrashBinIcon,
 } from './MapIcons';
 
-export type RouteItem = {
-  id: string;
-  title: string;
-  distance: string;
-  duration: string;
-  rating?: string;
-  waypoints?: BackendLandmark[];
-  isPreset?: boolean;
-};
+export type { RouteItem };
 
 interface RouteCardProps {
   item: RouteItem;
@@ -54,7 +46,6 @@ export const RouteCard = React.memo(
         activeOpacity={0.85}
         onPress={() => onPress?.(item)}
       >
-        {/* Пін на карті замість компаса */}
         <View
           style={[
             styles.iconBox,
@@ -141,7 +132,8 @@ export const RouteCard = React.memo(
         </View>
       </TouchableOpacity>
     );
-  });
+  }
+);
 
 const styles = StyleSheet.create({
   routeItem: {

@@ -15,44 +15,36 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { COLORS } from '../../../shared/constants/theme';
-import { FooterNav } from '../../../shared/components/FooterNav';
-import { API_BASE_URL } from '../../../shared/constants/apiConfig';
+import { FooterNav } from '../../../shared/components/layout/FooterNav';
 import { useAuth } from '../../../shared/context/AuthContext';
+import {
+  fetchSuggestedRoutesContext,
+  sendAiGuideMessage,
+} from '../api/aiGuideApi';
+import { AIGuideRouteParams, ChatMessage } from '../types/aiGuide.types';
 
-// Локальне фонове зображення бруківки
 const COBBLESTONE_BG = require('../../../assets/images/cobblestone_bg.jpg');
 
-interface Message {
-  id: string;
-  sender: 'user' | 'ai';
-  text: string;
-}
+const DEFAULT_LANDMARK_IMAGE =
+  'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTP45Z-Um2DKaeYkRKhBhAPjF4YKJ57j5rz5zvyOqkXTA&s=10';
+
+const DEFAULT_LANDMARK_CONTEXT =
+  'Архітектурна перлина Львова у стилі неоренесансу, зведена на початку XX століття за проєктом архітектора Зиґмунта Ґорґолевського.';
 
 interface AIGuideScreenProps {
   navigation?: any;
   route?: {
-    params?: {
-      landmarkId?: number | string;
-      landmarkName?: string;
-      initialContext?: string;
-      imageUri?: string;
-    };
+    params?: AIGuideRouteParams;
   };
 }
 
 export const AIGuideScreen: React.FC<AIGuideScreenProps> = ({ navigation, route }) => {
   const { token } = useAuth();
   const landmarkName = route?.params?.landmarkName || 'ЛЬВІВСЬКА ОПЕРА';
+  const landmarkImage = route?.params?.imageUri || DEFAULT_LANDMARK_IMAGE;
+  const initialDescription = route?.params?.initialContext || DEFAULT_LANDMARK_CONTEXT;
 
-  const landmarkImage =
-    route?.params?.imageUri ||
-    'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTP45Z-Um2DKaeYkRKhBhAPjF4YKJ57j5rz5zvyOqkXTA&s=10';
-
-  const initialDescription =
-    route?.params?.initialContext ||
-    'Архітектурна перлина Львова у стилі неоренесансу, зведена на початку XX століття за проєктом архітектора Зиґмунта Ґорґолевського.';
-
-  const [messages, setMessages] = useState<Message[]>([
+  const [messages, setMessages] = useState<ChatMessage[]>([
     {
       id: 'welcome',
       sender: 'ai',
@@ -62,61 +54,18 @@ export const AIGuideScreen: React.FC<AIGuideScreenProps> = ({ navigation, route 
 
   const [inputText, setInputText] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  const [suggestedRoutesContext, setSuggestedRoutesContext] = useState<string>('');
-  const flatListRef = useRef<FlatList>(null);
+  const [suggestedRoutesContext, setSuggestedRoutesContext] = useState('');
+  const flatListRef = useRef<FlatList<ChatMessage>>(null);
 
   useEffect(() => {
-    const loadSuggestedContext = async () => {
-      try {
-        const res = await fetch(
-          `${API_BASE_URL}/api/landmarks/nearby?lat=49.842957&lng=24.031111&radius=3000`
-        );
-        if (!res.ok) return;
-
-        const allLandmarks: Array<{
-          id: number;
-          name: string;
-          buildYear?: number;
-          architectureStyle?: string;
-        }> = await res.json();
-
-        if (!Array.isArray(allLandmarks) || allLandmarks.length < 2) return;
-
-        const classic = allLandmarks
-          .slice(0, Math.min(4, allLandmarks.length))
-          .map((l) => l.name)
-          .join(' -> ');
-
-        const historicPool = allLandmarks.filter((l) => l.buildYear || l.architectureStyle);
-        const historic = (historicPool.length >= 2 ? historicPool : allLandmarks.slice(1))
-          .slice(0, Math.min(3, allLandmarks.length))
-          .map((l) => l.name)
-          .join(' -> ');
-
-        const expressList =
-          allLandmarks.length >= 4
-            ? [allLandmarks[allLandmarks.length - 1], allLandmarks[0], allLandmarks[1]]
-            : allLandmarks.slice(-2);
-        const express = expressList.map((l) => l.name).join(' -> ');
-
-        setSuggestedRoutesContext(
-          `«Класична прогулянка Львовом» (${classic}); ` +
-          `«Архітектурна спадщина» (${historic}); ` +
-          `«Швидке знайомство з містом» (${express})`
-        );
-      } catch {
-        // Якщо не вдалося підвантажити маршрути — гід продовжить працювати по поточній пам'ятці
-      }
-    };
-
-    loadSuggestedContext();
+    fetchSuggestedRoutesContext().then(setSuggestedRoutesContext);
   }, []);
 
   const handleSendMessage = async () => {
     const prompt = inputText.trim();
     if (!prompt || isLoading) return;
 
-    const userMsg: Message = {
+    const userMsg: ChatMessage = {
       id: Date.now().toString(),
       sender: 'user',
       text: prompt,
@@ -127,36 +76,24 @@ export const AIGuideScreen: React.FC<AIGuideScreenProps> = ({ navigation, route 
     setIsLoading(true);
 
     try {
-      const headers: Record<string, string> = {
-        'Content-Type': 'application/json',
-      };
-      if (token) {
-        headers.Authorization = `Bearer ${token}`;
-      }
-
-      const response = await fetch(`${API_BASE_URL}/api/ai-guide/chat`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
+      const replyText = await sendAiGuideMessage(
+        {
           landmarkName,
           context: initialDescription,
           userMessage: prompt,
           suggestedRoutesContext,
-        }),
-      });
+        },
+        token
+      );
 
-      if (!response.ok) {
-        throw new Error(`HTTP error: ${response.status}`);
-      }
-
-      const data = await response.json();
-
-      const aiReply: Message = {
-        id: (Date.now() + 1).toString(),
-        sender: 'ai',
-        text: data.reply || 'Цікаве питання, але зараз не вдалося сформувати відповідь.',
-      };
-      setMessages((prev) => [...prev, aiReply]);
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: (Date.now() + 1).toString(),
+          sender: 'ai',
+          text: replyText,
+        },
+      ]);
     } catch (error) {
       console.error('AI Guide fetch error:', error);
       setMessages((prev) => [

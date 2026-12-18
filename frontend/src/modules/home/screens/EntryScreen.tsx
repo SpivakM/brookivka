@@ -2,16 +2,18 @@ import React from 'react';
 import { View, StyleSheet, StatusBar, Platform } from 'react-native';
 import Video from 'react-native-video';
 import { useNavigation } from '@react-navigation/native';
-import { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { RootStackParamList } from '../../../navigation/types';
-import { HeaderNav } from '../../../shared/components/HeaderNav';
-import { EntryCard } from '../components/EntryCard';
+import { HeaderNav } from '../../../shared/components/layout/HeaderNav';
 import { COLORS } from '../../../shared/constants/theme';
 import { useTheme } from '../../../shared/context/ThemeContext';
+import { EntryCard } from '../components/EntryCard';
 
 export const EntryScreen: React.FC = () => {
-  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const navigation = useNavigation();
   const { themeMode } = useTheme();
+  const overlayColor =
+    themeMode === 'dark'
+      ? 'rgba(15, 33, 24, 0.55)'
+      : 'rgba(247, 244, 235, 0.45)';
 
   return (
     <View style={styles.container}>
@@ -23,24 +25,14 @@ export const EntryScreen: React.FC = () => {
       />
       <Video
         source={require('../../../assets/videos/background_video_1.mp4')}
-        style={styles.backgroundMedia}
-        muted={true}
-        repeat={true}
+        style={styles.fill}
+        muted
+        repeat
         resizeMode="cover"
         rate={1.0}
         ignoreSilentSwitch="obey"
       />
-      <View
-        style={[
-          styles.videoOverlay,
-          {
-            backgroundColor:
-              themeMode === 'dark'
-                ? 'rgba(15, 33, 24, 0.55)'
-                : 'rgba(247, 244, 235, 0.45)',
-          },
-        ]}
-      />
+      <View style={[styles.fill, { backgroundColor: overlayColor }]} />
       <HeaderNav
         onSettingsPress={() => navigation.navigate('Settings')}
         onProfilePress={() => navigation.navigate('Register')}
@@ -78,20 +70,12 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: COLORS.primaryGreen,
   },
-  backgroundMedia: {
+  fill: {
     position: 'absolute',
     top: 0,
     left: 0,
     bottom: 0,
     right: 0,
-  },
-  videoOverlay: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    bottom: 0,
-    right: 0,
-    backgroundColor: 'rgba(247, 244, 235, 0.45)',
   },
   content: {
     flex: 1,

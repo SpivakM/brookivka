@@ -6,8 +6,8 @@ import {
     TouchableOpacity,
     StyleSheet,
 } from 'react-native';
-import { COLORS } from '../constants/theme';
-import { useTheme } from '../context/ThemeContext';
+import { COLORS } from '../../constants/theme';
+import { useTheme } from '../../context/ThemeContext';
 
 export type AlertType = 'error' | 'success' | 'confirm' | 'info';
 
