@@ -7,6 +7,7 @@ import {
     Dimensions,
     StatusBar,
 } from 'react-native';
+import { useLanguage } from '../context/LanguageContext';
 
 interface AnimatedSplashScreenProps {
     onAnimationFinish: () => void;
@@ -48,6 +49,7 @@ const STONE_ROTATIONS = [
 export const AnimatedSplashScreen: React.FC<AnimatedSplashScreenProps> = ({
     onAnimationFinish,
 }) => {
+    const { t } = useLanguage();
     const stoneAnimations = useRef(
         Array.from({ length: TOTAL_STONES }, () => new Animated.Value(0))
     ).current;
@@ -136,7 +138,7 @@ export const AnimatedSplashScreen: React.FC<AnimatedSplashScreenProps> = ({
 
             <Animated.View style={[styles.textWrapper, { opacity: textFade }]}>
                 <Text style={styles.title}>brookivka</Text>
-                <Text style={styles.subtitle}>твій гід старим містом</Text>
+                <Text style={styles.subtitle}>{t.splash.subtitle}</Text>
             </Animated.View>
         </Animated.View>
     );

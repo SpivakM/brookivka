@@ -24,10 +24,12 @@ public class LandmarkController {
     private final LandmarkMediaService landmarkMediaService;
 
     @GetMapping
-    public ResponseEntity<List<LandmarkResponseDto>> getAllLandmarks() {
+    public ResponseEntity<List<LandmarkResponseDto>> getAllLandmarks(
+            @RequestParam(defaultValue = "uk") String lang) {
+        boolean isEn = "en".equalsIgnoreCase(lang);
         List<LandmarkResponseDto> dtos = landmarkRepository.findAll()
                 .stream()
-                .map(this::toDto)
+                .map(l -> toDto(l, isEn))
                 .toList();
         return ResponseEntity.ok(dtos);
     }
@@ -36,7 +38,10 @@ public class LandmarkController {
     public ResponseEntity<List<LandmarkResponseDto>> getNearbyLandmarks(
             @RequestParam double lat,
             @RequestParam double lng,
-            @RequestParam(defaultValue = "500") double radius) {
+            @RequestParam(defaultValue = "500") double radius,
+            @RequestParam(defaultValue = "uk") String lang) {
+
+        boolean isEn = "en".equalsIgnoreCase(lang);
 
         List<LandmarkResponseDto> dtos = landmarkRepository.findNearbyLandmarks(lat, lng, radius)
                 .stream()
@@ -47,14 +52,14 @@ public class LandmarkController {
 
                     return LandmarkResponseDto.builder()
                             .id(p.getId())
-                            .name(p.getName())
-                            .description(p.getDescription())
-                            .fullDescription(p.getFullDescription())
-                            .architectureStyle(p.getArchitectureStyle())
+                            .name(pick(isEn, p.getNameEn(), p.getName()))
+                            .description(pick(isEn, p.getDescriptionEn(), p.getDescription()))
+                            .fullDescription(pick(isEn, p.getFullDescriptionEn(), p.getFullDescription()))
+                            .architectureStyle(pick(isEn, p.getArchitectureStyleEn(), p.getArchitectureStyle()))
                             .buildYear(p.getBuildYear())
                             .photoUrl(p.getPhotoUrl())
                             .photoUrls(photos)
-                            .category(p.getCategory())
+                            .category(pick(isEn, p.getCategoryEn(), p.getCategory()))
                             .latitude(p.getLatitude())
                             .longitude(p.getLongitude())
                             .objectType(p.getObjectType() != null ? LandmarkType.valueOf(p.getObjectType()) : LandmarkType.BUILDING)
@@ -76,39 +81,48 @@ public class LandmarkController {
     @PostMapping(value = "/{id}/photo", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<LandmarkResponseDto> uploadPhoto(
             @PathVariable Long id,
-            @RequestParam("file") MultipartFile file) {
+            @RequestParam("file") MultipartFile file,
+            @RequestParam(defaultValue = "uk") String lang) {
 
         Landmark updated = landmarkMediaService.uploadLandmarkPhoto(id, file);
-        return ResponseEntity.ok(toDto(updated));
+        return ResponseEntity.ok(toDto(updated, "en".equalsIgnoreCase(lang)));
     }
 
     @DeleteMapping("/{id}/photo")
     public ResponseEntity<LandmarkResponseDto> deletePhoto(
             @PathVariable Long id,
-            @RequestParam(value = "url", required = false) String photoUrl) {
+            @RequestParam(value = "url", required = false) String photoUrl,
+            @RequestParam(defaultValue = "uk") String lang) {
 
         Landmark updated = landmarkMediaService.deleteLandmarkPhoto(id, photoUrl);
-        return ResponseEntity.ok(toDto(updated));
+        return ResponseEntity.ok(toDto(updated, "en".equalsIgnoreCase(lang)));
     }
 
-    private LandmarkResponseDto toDto(Landmark l) {
+    private LandmarkResponseDto toDto(Landmark l, boolean isEn) {
         List<String> photos = l.getPhotoUrls() != null ? l.getPhotoUrls() : Collections.emptyList();
         String primaryPhoto = photos.isEmpty() ? null : photos.get(0);
 
         return LandmarkResponseDto.builder()
                 .id(l.getId())
-                .name(l.getName())
-                .description(l.getDescription())
-                .fullDescription(l.getFullDescription())
-                .architectureStyle(l.getArchitectureStyle())
+                .name(pick(isEn, l.getNameEn(), l.getName()))
+                .description(pick(isEn, l.getDescriptionEn(), l.getDescription()))
+                .fullDescription(pick(isEn, l.getFullDescriptionEn(), l.getFullDescription()))
+                .architectureStyle(pick(isEn, l.getArchitectureStyleEn(), l.getArchitectureStyle()))
                 .buildYear(l.getBuildYear())
                 .photoUrl(primaryPhoto)
                 .photoUrls(photos)
-                .category(l.getCategory())
+                .category(pick(isEn, l.getCategoryEn(), l.getCategory()))
                 .latitude(l.getLocation().getY())
                 .longitude(l.getLocation().getX())
                 .objectType(l.getObjectType())
                 .visibilityRadiusMeters(l.getVisibilityRadiusMeters())
                 .build();
+    }
+
+    private String pick(boolean isEn, String en, String uk) {
+        if (isEn && en != null && !en.isBlank()) {
+            return en;
+        }
+        return uk;
     }
 }

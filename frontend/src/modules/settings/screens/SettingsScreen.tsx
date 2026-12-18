@@ -13,11 +13,8 @@ import { useNavigation } from '@react-navigation/native';
 import { COLORS } from '../../../shared/constants/theme';
 import { useTheme } from '../../../shared/context/ThemeContext';
 import { useAlert } from '../../../shared/context/AlertContext';
-import {
-    APP_VERSION,
-    GUIDE_TIPS,
-    SUPPORT_EMAIL,
-} from '../constants/settingsData';
+import { useLanguage } from '../../../shared/context/LanguageContext';
+import { APP_VERSION, SUPPORT_EMAIL } from '../constants/settingsData';
 
 export const SettingsScreen: React.FC = () => {
     const insets = useSafeAreaInsets();
@@ -25,7 +22,26 @@ export const SettingsScreen: React.FC = () => {
 
     const { themeMode, themePreference, setThemeMode, colors } = useTheme();
     const { showAlert } = useAlert();
+    const { language, setLanguage, t } = useLanguage();
     const [expandedTip, setExpandedTip] = useState<string | null>('ar');
+
+    const guideTips = [
+        {
+            id: 'ar',
+            title: t.settings.tips.arTitle,
+            body: t.settings.tips.arBody,
+        },
+        {
+            id: 'routes',
+            title: t.settings.tips.routesTitle,
+            body: t.settings.tips.routesBody,
+        },
+        {
+            id: 'guide',
+            title: t.settings.tips.guideTitle,
+            body: t.settings.tips.guideBody,
+        },
+    ];
 
     const handleOpenSystemPermissions = async () => {
         try {
@@ -33,14 +49,14 @@ export const SettingsScreen: React.FC = () => {
         } catch {
             showAlert(
                 'error',
-                'Помилка',
-                'Не вдалося відкрити системні налаштування пристрою.'
+                t.settings.permissionsErrorTitle,
+                t.settings.permissionsErrorBody
             );
         }
     };
 
     const handleSupportPress = async () => {
-        const subject = encodeURIComponent('Brookivka — Підтримка');
+        const subject = encodeURIComponent(t.settings.supportEmailSubject);
         const url = `mailto:${SUPPORT_EMAIL}?subject=${subject}`;
 
         const canOpen = await Linking.canOpenURL(url);
@@ -49,8 +65,8 @@ export const SettingsScreen: React.FC = () => {
         } else {
             showAlert(
                 'info',
-                'Підтримка Brookivka',
-                `Напишіть нам на пошту:\n${SUPPORT_EMAIL}`
+                t.settings.supportAlertTitle,
+                `${t.settings.supportAlertBody}\n${SUPPORT_EMAIL}`
             );
         }
     };
@@ -84,7 +100,7 @@ export const SettingsScreen: React.FC = () => {
                 </TouchableOpacity>
 
                 <View style={styles.titleBox}>
-                    <Text style={styles.titleText}>Налаштування</Text>
+                    <Text style={styles.titleText}>{t.settings.title}</Text>
                 </View>
 
                 <View style={styles.placeholderButton} />
@@ -180,13 +196,13 @@ export const SettingsScreen: React.FC = () => {
                             </View>
                         </View>
                         <Text style={[styles.heroSubtitle, { color: colors.textSecondary }]}>
-                            Інтерактивний AR-путівник та пішохідні маршрути історичним Львовом
+                            {t.settings.heroSubtitle}
                         </Text>
                     </View>
                 </View>
 
                 <Text style={[styles.sectionTitle, { color: colors.accentGold }]}>
-                    ЗОВНІШНІЙ ВИГЛЯД
+                    {t.settings.appearanceSection}
                 </Text>
                 <View
                     style={[
@@ -198,11 +214,11 @@ export const SettingsScreen: React.FC = () => {
                         <View style={styles.themeHeaderRow}>
                             <View style={{ flex: 1 }}>
                                 <Text style={[styles.rowLabel, { color: colors.textPrimary }]}>
-                                    Тема оформлення
+                                    {t.settings.themeLabel}
                                 </Text>
                                 <Text style={[styles.rowDescription, { color: colors.textSecondary }]}>
-                                    Активна палітра:{' '}
-                                    {themeMode === 'dark' ? 'Темна лісова' : 'Світлий пергамент'}
+                                    {t.settings.activePalette}{' '}
+                                    {themeMode === 'dark' ? t.settings.paletteDark : t.settings.paletteLight}
                                 </Text>
                             </View>
 
@@ -249,7 +265,7 @@ export const SettingsScreen: React.FC = () => {
                                         themePreference === 'system' && styles.segmentTextActive,
                                     ]}
                                 >
-                                    Авто
+                                    {t.settings.themeAuto}
                                 </Text>
                             </TouchableOpacity>
                             <TouchableOpacity
@@ -266,7 +282,7 @@ export const SettingsScreen: React.FC = () => {
                                         themePreference === 'dark' && styles.segmentTextActive,
                                     ]}
                                 >
-                                    Темна
+                                    {t.settings.themeDark}
                                 </Text>
                             </TouchableOpacity>
                             <TouchableOpacity
@@ -283,7 +299,7 @@ export const SettingsScreen: React.FC = () => {
                                         themePreference === 'light' && styles.segmentTextActive,
                                     ]}
                                 >
-                                    Світла
+                                    {t.settings.themeLight}
                                 </Text>
                             </TouchableOpacity>
                         </View>
@@ -291,7 +307,7 @@ export const SettingsScreen: React.FC = () => {
                 </View>
 
                 <Text style={[styles.sectionTitle, { color: colors.accentGold }]}>
-                    МОЖЛИВОСТІ ЗАСТОСУНКУ
+                    {t.settings.language.toUpperCase()}
                 </Text>
                 <View
                     style={[
@@ -299,9 +315,67 @@ export const SettingsScreen: React.FC = () => {
                         { backgroundColor: colors.card, borderColor: colors.borderSubtle },
                     ]}
                 >
-                    {GUIDE_TIPS.map((tip, index) => {
+                    <View style={styles.columnRow}>
+                        <Text style={[styles.rowLabel, { color: colors.textPrimary }]}>
+                            {t.settings.language}
+                        </Text>
+
+                        <View
+                            style={[
+                                styles.fullWidthSegmented,
+                                { backgroundColor: colors.inputBg },
+                            ]}
+                        >
+                            <TouchableOpacity
+                                style={[
+                                    styles.equalSegmentBtn,
+                                    language === 'uk' && styles.segmentBtnActive,
+                                ]}
+                                onPress={() => setLanguage('uk')}
+                            >
+                                <Text
+                                    style={[
+                                        styles.segmentText,
+                                        { color: colors.textSecondary },
+                                        language === 'uk' && styles.segmentTextActive,
+                                    ]}
+                                >
+                                    {t.settings.ukrainian}
+                                </Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                                style={[
+                                    styles.equalSegmentBtn,
+                                    language === 'en' && styles.segmentBtnActive,
+                                ]}
+                                onPress={() => setLanguage('en')}
+                            >
+                                <Text
+                                    style={[
+                                        styles.segmentText,
+                                        { color: colors.textSecondary },
+                                        language === 'en' && styles.segmentTextActive,
+                                    ]}
+                                >
+                                    {t.settings.english}
+                                </Text>
+                            </TouchableOpacity>
+                        </View>
+                    </View>
+                </View>
+
+                <Text style={[styles.sectionTitle, { color: colors.accentGold }]}>
+                    {t.settings.featuresSection}
+                </Text>
+                <View
+                    style={[
+                        styles.card,
+                        { backgroundColor: colors.card, borderColor: colors.borderSubtle },
+                    ]}
+                >
+                    {guideTips.map((tip, index) => {
                         const isOpen = expandedTip === tip.id;
-                        const isLast = index === GUIDE_TIPS.length - 1;
+                        const isLast = index === guideTips.length - 1;
                         return (
                             <View key={tip.id}>
                                 <TouchableOpacity
@@ -334,7 +408,7 @@ export const SettingsScreen: React.FC = () => {
                 </View>
 
                 <Text style={[styles.sectionTitle, { color: colors.accentGold }]}>
-                    СИСТЕМА ТА ПІДТРИМКА
+                    {t.settings.systemSection}
                 </Text>
                 <View
                     style={[
@@ -349,10 +423,10 @@ export const SettingsScreen: React.FC = () => {
                     >
                         <View style={styles.rowInfo}>
                             <Text style={[styles.rowLabel, { color: colors.textPrimary }]}>
-                                Системні дозволи
+                                {t.settings.permissionsTitle}
                             </Text>
                             <Text style={[styles.rowDescription, { color: colors.textSecondary }]}>
-                                Доступ до камери для AR-сканера та GPS для карти
+                                {t.settings.permissionsDesc}
                             </Text>
                         </View>
                         <Text style={[styles.arrowText, { color: colors.accentGold }]}>›</Text>
@@ -367,10 +441,10 @@ export const SettingsScreen: React.FC = () => {
                     >
                         <View style={styles.rowInfo}>
                             <Text style={[styles.rowLabel, { color: colors.textPrimary }]}>
-                                Зворотний зв’язок
+                                {t.settings.supportTitle}
                             </Text>
                             <Text style={[styles.rowDescription, { color: colors.textSecondary }]}>
-                                Написати команді розробки Brookivka
+                                {t.settings.supportDesc}
                             </Text>
                         </View>
                         <Text style={[styles.arrowText, { color: colors.accentGold }]}>›</Text>

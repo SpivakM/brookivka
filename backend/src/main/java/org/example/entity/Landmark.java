@@ -23,14 +23,26 @@ public class Landmark {
     @Column(nullable = false)
     private String name;
 
+    @Column(name = "name_en")
+    private String nameEn;
+
     @Column(columnDefinition = "TEXT")
     private String description;
+
+    @Column(name = "description_en", columnDefinition = "TEXT")
+    private String descriptionEn;
 
     @Column(name = "full_description", columnDefinition = "TEXT")
     private String fullDescription;
 
+    @Column(name = "full_description_en", columnDefinition = "TEXT")
+    private String fullDescriptionEn;
+
     @Column(name = "architecture_style")
     private String architectureStyle;
+
+    @Column(name = "architecture_style_en")
+    private String architectureStyleEn;
 
     @Column(name = "build_year")
     private Integer buildYear;
@@ -43,6 +55,9 @@ public class Landmark {
     private List<String> photoUrls = new ArrayList<>();
 
     private String category;
+
+    @Column(name = "category_en")
+    private String categoryEn;
 
     @Builder.Default
     @Enumerated(EnumType.STRING)

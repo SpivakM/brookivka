@@ -23,7 +23,8 @@ public class RecognitionController {
             @RequestParam("longitude") double longitude,
             @RequestParam(value = "gpsAccuracyMeters", required = false) Double gpsAccuracyMeters,
             @RequestParam(value = "headingDegrees", required = false) Double headingDegrees,
-            @RequestParam(value = "headingAccuracy", required = false) Double headingAccuracy
+            @RequestParam(value = "headingAccuracy", required = false) Double headingAccuracy,
+            @RequestParam(value = "lang", defaultValue = "uk") String lang
     ) {
         RecognitionMatchResponseDto result = recognitionService.recognizeLandmark(
                 image,
@@ -31,7 +32,8 @@ public class RecognitionController {
                 longitude,
                 gpsAccuracyMeters,
                 headingDegrees,
-                headingAccuracy
+                headingAccuracy,
+                lang
         );
         return ResponseEntity.ok(result);
     }

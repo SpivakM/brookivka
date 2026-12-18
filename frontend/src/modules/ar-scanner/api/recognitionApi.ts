@@ -38,6 +38,7 @@ export interface MatchLandmarkParams {
     longitude: number;
     gpsAccuracyMeters?: number;
     headingDegrees?: number;
+    lang?: string;
 }
 
 export async function matchLandmarkByPhoto({
@@ -46,6 +47,7 @@ export async function matchLandmarkByPhoto({
     longitude,
     gpsAccuracyMeters = 25,
     headingDegrees,
+    lang = 'uk',
 }: MatchLandmarkParams): Promise<RecognitionMatchResponse> {
     const normalizedUri = photoUri.startsWith('file://') ? photoUri : `file://${photoUri}`;
 
@@ -59,6 +61,7 @@ export async function matchLandmarkByPhoto({
     formData.append('latitude', String(latitude));
     formData.append('longitude', String(longitude));
     formData.append('gpsAccuracyMeters', String(gpsAccuracyMeters));
+    formData.append('lang', lang);
 
     if (typeof headingDegrees === 'number' && !Number.isNaN(headingDegrees)) {
         formData.append('headingDegrees', String(headingDegrees));

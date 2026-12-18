@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { View, Text, StyleSheet, Image, TouchableOpacity } from 'react-native';
 import { COLORS } from '../../../shared/constants/theme';
 import { useTheme } from '../../../shared/context/ThemeContext';
+import { useLanguage } from '../../../shared/context/LanguageContext';
 import { Landmark } from '../types/landmark.types';
 
 interface LandmarkCardProps {
@@ -11,6 +12,7 @@ interface LandmarkCardProps {
 
 export const LandmarkCard = React.memo(({ item, onPress }: LandmarkCardProps) => {
   const { colors, themeMode } = useTheme();
+  const { t } = useLanguage();
   const [imageError, setImageError] = useState(false);
 
   const normalizedUri = useMemo(() => {
@@ -55,7 +57,7 @@ export const LandmarkCard = React.memo(({ item, onPress }: LandmarkCardProps) =>
         />
       ) : (
         <View style={[styles.cardImage, styles.placeholderContainer]}>
-          <Text style={styles.placeholderText}>Немає фото</Text>
+          <Text style={styles.placeholderText}>{t.landmarks.noPhoto}</Text>
         </View>
       )}
 
@@ -76,7 +78,11 @@ export const LandmarkCard = React.memo(({ item, onPress }: LandmarkCardProps) =>
           >
             {item.category ? item.category : ''}
             {item.category && item.buildYear ? ' • ' : ''}
-            {item.buildYear ? `${item.buildYear} р.` : ''}
+            {item.buildYear
+              ? t.landmarks.yearSuffix
+                ? `${item.buildYear} ${t.landmarks.yearSuffix}`
+                : `${item.buildYear}`
+              : ''}
           </Text>
         )}
 
@@ -92,7 +98,7 @@ export const LandmarkCard = React.memo(({ item, onPress }: LandmarkCardProps) =>
               },
             ]}
           >
-            Стиль: {item.architectureStyle}
+            {t.landmarks.stylePrefix} {item.architectureStyle}
           </Text>
         )}
 

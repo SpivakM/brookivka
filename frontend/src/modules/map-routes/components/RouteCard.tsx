@@ -2,6 +2,7 @@ import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { COLORS } from '../../../shared/constants/theme';
 import { useTheme } from '../../../shared/context/ThemeContext';
+import { useLanguage } from '../../../shared/context/LanguageContext';
 import { RouteItem } from '../types/route.types';
 import {
   MapPinIcon,
@@ -34,6 +35,7 @@ export const RouteCard = React.memo(
     onDelete,
   }: RouteCardProps) => {
     const { colors, themeMode } = useTheme();
+    const { t } = useLanguage();
     const isDark = themeMode === 'dark';
     const iconTint = isDark ? '#E6DEC8' : COLORS.buttonBrown;
 
@@ -69,7 +71,7 @@ export const RouteCard = React.memo(
             <Text style={[styles.metaText, { color: colors.textSecondary }]}>• {item.duration}</Text>
             {item.waypoints && (
               <Text style={[styles.metaText, { color: colors.textSecondary }]}>
-                • {item.waypoints.length} точок
+                • {item.waypoints.length} {t.map.pointsWord}
               </Text>
             )}
             {item.rating && (
@@ -87,7 +89,7 @@ export const RouteCard = React.memo(
               ]}
               onPress={() => onSaveBookmark(item)}
               hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
-              accessibilityLabel="Зберегти маршрут"
+              accessibilityLabel={t.map.savedRoutes}
             >
               <StarIcon
                 color={isBookmarked ? '#D4AF37' : iconTint}
@@ -102,7 +104,7 @@ export const RouteCard = React.memo(
               style={styles.actionBtn}
               onPress={() => onInspect(item)}
               hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
-              accessibilityLabel="Схема маршруту"
+              accessibilityLabel="Route scheme"
             >
               <WaypointsListIcon color={iconTint} size={15} />
             </TouchableOpacity>
@@ -113,7 +115,7 @@ export const RouteCard = React.memo(
               style={styles.actionBtn}
               onPress={() => onEdit(item)}
               hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
-              accessibilityLabel="Перейменувати маршрут"
+              accessibilityLabel="Rename route"
             >
               <EditPencilIcon color={iconTint} size={15} />
             </TouchableOpacity>
@@ -124,7 +126,7 @@ export const RouteCard = React.memo(
               style={styles.actionBtn}
               onPress={() => onDelete(item.id)}
               hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
-              accessibilityLabel="Видалити маршрут"
+              accessibilityLabel="Delete route"
             >
               <TrashBinIcon color={isDark ? '#D98A82' : '#9E473E'} size={15} />
             </TouchableOpacity>

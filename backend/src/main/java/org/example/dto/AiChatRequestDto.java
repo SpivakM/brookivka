@@ -5,6 +5,7 @@ public class AiChatRequestDto {
     private String context;
     private String userMessage;
     private String suggestedRoutesContext;
+    private String language;
 
     public AiChatRequestDto() {}
 
@@ -19,4 +20,7 @@ public class AiChatRequestDto {
 
     public String getSuggestedRoutesContext() { return suggestedRoutesContext; }
     public void setSuggestedRoutesContext(String suggestedRoutesContext) { this.suggestedRoutesContext = suggestedRoutesContext; }
+
+    public String getLanguage() { return language; }
+    public void setLanguage(String language) { this.language = language; }
 }

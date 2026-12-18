@@ -46,7 +46,8 @@ public class RecognitionService {
             double longitude,
             Double gpsAccuracyMeters,
             Double headingDegrees,
-            Double headingAccuracy
+            Double headingAccuracy,
+            String lang
     ) {
         if (image == null || image.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Image file is required");
@@ -54,6 +55,8 @@ public class RecognitionService {
         if (latitude < -90.0 || latitude > 90.0 || longitude < -180.0 || longitude > 180.0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid GPS coordinates");
         }
+
+        boolean isEn = "en".equalsIgnoreCase(lang);
 
         double accuracyBuffer = (gpsAccuracyMeters != null && gpsAccuracyMeters > 0)
                 ? Math.min(gpsAccuracyMeters, 100.0)
@@ -96,7 +99,7 @@ public class RecognitionService {
                 && ("MATCHED".equals(aiResponse.getStatus()) || "UNCERTAIN".equals(aiResponse.getStatus()))) {
             Long bestId = aiResponse.getBestMatch().getLandmarkId();
             matchedLandmarkDto = landmarkRepository.findById(bestId)
-                    .map(l -> toLandmarkDto(l, aiResponse.getBestMatch()))
+                    .map(l -> toLandmarkDto(l, aiResponse.getBestMatch(), isEn))
                     .orElse(null);
         }
 
@@ -181,20 +184,20 @@ public class RecognitionService {
         }
     }
 
-    private LandmarkResponseDto toLandmarkDto(Landmark l, AiScoredCandidateDto scored) {
+    private LandmarkResponseDto toLandmarkDto(Landmark l, AiScoredCandidateDto scored, boolean isEn) {
         List<String> photos = l.getPhotoUrls() != null ? l.getPhotoUrls() : Collections.emptyList();
         String primaryPhoto = photos.isEmpty() ? null : photos.get(0);
 
         return LandmarkResponseDto.builder()
                 .id(l.getId())
-                .name(l.getName())
-                .description(l.getDescription())
-                .fullDescription(l.getFullDescription())
-                .architectureStyle(l.getArchitectureStyle())
+                .name(pick(isEn, l.getNameEn(), l.getName()))
+                .description(pick(isEn, l.getDescriptionEn(), l.getDescription()))
+                .fullDescription(pick(isEn, l.getFullDescriptionEn(), l.getFullDescription()))
+                .architectureStyle(pick(isEn, l.getArchitectureStyleEn(), l.getArchitectureStyle()))
                 .buildYear(l.getBuildYear())
                 .photoUrl(primaryPhoto)
                 .photoUrls(photos)
-                .category(l.getCategory())
+                .category(pick(isEn, l.getCategoryEn(), l.getCategory()))
                 .latitude(l.getLocation().getY())
                 .longitude(l.getLocation().getX())
                 .objectType(l.getObjectType() != null ? l.getObjectType() : LandmarkType.BUILDING)
@@ -202,5 +205,12 @@ public class RecognitionService {
                 .bearingDegrees(scored.getBearingDegrees())
                 .visibilityRadiusMeters(l.getVisibilityRadiusMeters())
                 .build();
+    }
+
+    private String pick(boolean isEn, String en, String uk) {
+        if (isEn && en != null && !en.isBlank()) {
+            return en;
+        }
+        return uk;
     }
 }

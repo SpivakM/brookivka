@@ -14,6 +14,7 @@ import Svg, { Path } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { COLORS } from '../../../shared/constants/theme';
 import { useTheme } from '../../../shared/context/ThemeContext';
+import { useLanguage } from '../../../shared/context/LanguageContext';
 import { Landmark } from '../types/landmark.types';
 
 interface LandmarkDetailModalProps {
@@ -35,6 +36,7 @@ export const LandmarkDetailModal: React.FC<LandmarkDetailModalProps> = ({
   onClose,
 }) => {
   const { colors, themeMode } = useTheme();
+  const { t } = useLanguage();
   const insets = useSafeAreaInsets();
 
   if (!landmark) return null;
@@ -86,7 +88,7 @@ export const LandmarkDetailModal: React.FC<LandmarkDetailModalProps> = ({
 
           <View style={styles.titleBox}>
             <Text style={styles.headerTitle} numberOfLines={1}>
-              Про пам&apos;ятку
+              {t.landmarks.aboutTitle}
             </Text>
           </View>
 
@@ -167,7 +169,9 @@ export const LandmarkDetailModal: React.FC<LandmarkDetailModalProps> = ({
                         },
                       ]}
                     >
-                      {landmark.buildYear} р.
+                      {t.landmarks.yearSuffix
+                        ? `${landmark.buildYear} ${t.landmarks.yearSuffix}`
+                        : `${landmark.buildYear}`}
                     </Text>
                   </View>
                 )}
@@ -181,7 +185,7 @@ export const LandmarkDetailModal: React.FC<LandmarkDetailModalProps> = ({
                 <Text
                   style={[styles.sectionLabel, { color: colors.accentGold }]}
                 >
-                  АРХІТЕКТУРНИЙ СТИЛЬ
+                  {t.landmarks.architectureStyleLabel}
                 </Text>
                 <Text style={[styles.styleValue, { color: colors.textPrimary }]}>
                   {landmark.architectureStyle}
@@ -190,7 +194,7 @@ export const LandmarkDetailModal: React.FC<LandmarkDetailModalProps> = ({
             )}
 
             <Text style={[styles.sectionLabel, { color: colors.accentGold }]}>
-              ІСТОРІЯ ТА ОПИС
+              {t.landmarks.historyLabel}
             </Text>
             <Text style={[styles.fullDescription, { color: colors.textPrimary }]}>
               {detailedText}

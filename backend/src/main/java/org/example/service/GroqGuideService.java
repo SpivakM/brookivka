@@ -44,26 +44,43 @@ public class GroqGuideService {
 
     public String askGuide(AiChatRequestDto request, String authHeader) {
         if (apiKey == null || apiKey.isBlank()) {
-            throw new IllegalStateException("GROQ_API_KEY не налаштовано!");
+            throw new IllegalStateException("GROQ_API_KEY is not configured!");
         }
 
-        String savedRoutesSummary = buildSavedRoutesContext(authHeader);
+        boolean isEn = "en".equalsIgnoreCase(request.getLanguage());
+        String savedRoutesSummary = buildSavedRoutesContext(authHeader, isEn);
         String suggestedRoutesSummary = (request.getSuggestedRoutesContext() != null && !request.getSuggestedRoutesContext().isBlank())
                 ? request.getSuggestedRoutesContext().trim()
-                : "немає даних";
+                : (isEn ? "no data" : "немає даних");
 
-        String systemPrompt = String.format(
-                "Ти — харизматичний, живий екскурсовод Львовом у мобільному додатку Brookivka. " +
-                        "Твоя ГОЛОВНА задача — цікаво та лаконічно (3-5 речень) розповідати туристу українською мовою про поточну пам'ятку. " +
-                        "Поточна пам'ятка: %s. Базовий опис із бази: %s. " +
-                        "Додаткова довідка (використовуй ЛИШЕ якщо турист запитує про маршрути, прогулянки чи що подивитися далі, не нав'язуй сам): " +
-                        "1) Рекомендовані маршрути додатку: %s. " +
-                        "2) Збережені маршрути цього користувача: %s.",
-                request.getLandmarkName(),
-                request.getContext() != null ? request.getContext() : "інформація уточнюється",
-                suggestedRoutesSummary,
-                savedRoutesSummary
-        );
+        String systemPrompt;
+        if (isEn) {
+            systemPrompt = String.format(
+                    "You are a charismatic, engaging tour guide in Lviv for the Brookivka mobile app. " +
+                            "Your MAIN task is to tell the tourist about the current landmark in English, concisely (3-5 sentences). " +
+                            "Current landmark: %s. Base description from database: %s. " +
+                            "Additional reference (use ONLY if the tourist asks about routes, walks, or what to see next): " +
+                            "1) App recommended routes: %s. " +
+                            "2) User's saved routes: %s.",
+                    request.getLandmarkName(),
+                    request.getContext() != null ? request.getContext() : "details pending",
+                    suggestedRoutesSummary,
+                    savedRoutesSummary
+            );
+        } else {
+            systemPrompt = String.format(
+                    "Ти — харизматичний, живий екскурсовод Львовом у мобільному додатку Brookivka. " +
+                            "Твоя ГОЛОВНА задача — цікаво та лаконічно (3-5 речень) розповідати туристу українською мовою про поточну пам'ятку. " +
+                            "Поточна пам'ятка: %s. Базовий опис із бази: %s. " +
+                            "Додаткова довідка (використовуй ЛИШЕ якщо турист запитує про маршрути, прогулянки чи що подивитися далі, не нав'язуй сам): " +
+                            "1) Рекомендовані маршрути додатку: %s. " +
+                            "2) Збережені маршрути цього користувача: %s.",
+                    request.getLandmarkName(),
+                    request.getContext() != null ? request.getContext() : "інформація уточнюється",
+                    suggestedRoutesSummary,
+                    savedRoutesSummary
+            );
+        }
 
         Map<String, Object> body = Map.of(
                 "model", model,
@@ -83,45 +100,52 @@ public class GroqGuideService {
             ResponseEntity<String> response = restTemplate.postForEntity(apiUrl, entity, String.class);
             JsonNode root = objectMapper.readTree(response.getBody());
 
+            String fallback = isEn
+                    ? "Sorry, I could not generate a response."
+                    : "Вибачте, не вдалося сформувати відповідь.";
+
             return root.path("choices")
                     .get(0)
                     .path("message")
                     .path("content")
-                    .asText("Вибачте, не вдалося сформувати відповідь.");
+                    .asText(fallback);
         } catch (Exception e) {
             e.printStackTrace();
-            return "Зараз гід трохи задумався. Спробуйте запитати ще раз за мить!";
+            return isEn
+                    ? "The guide is thinking for a moment. Please try again shortly!"
+                    : "Зараз гід трохи задумався. Спробуйте запитати ще раз за мить!";
         }
     }
 
-    private String buildSavedRoutesContext(String authHeader) {
+    private String buildSavedRoutesContext(String authHeader, boolean isEn) {
         if (authHeader == null || !authHeader.startsWith("Bearer ")) {
-            return "користувач не авторизований";
+            return isEn ? "user is not authorized" : "користувач не авторизований";
         }
         String token = authHeader.substring(7).trim();
         if (token.isEmpty()) {
-            return "користувач не авторизований";
+            return isEn ? "user is not authorized" : "користувач не авторизований";
         }
 
         Optional<User> userOpt = userRepository.findByAuthToken(token);
         if (userOpt.isEmpty()) {
-            return "користувач не авторизований";
+            return isEn ? "user is not authorized" : "користувач не авторизований";
         }
 
         List<SavedRoute> routes = savedRouteRepository.findAllByUserIdOrderByCreatedAtDesc(userOpt.get().getId());
         if (routes.isEmpty()) {
-            return "у користувача поки немає збережених маршрутів";
+            return isEn ? "user has no saved routes yet" : "у користувача поки немає збережених маршрутів";
         }
 
         List<String> descriptions = new ArrayList<>();
         for (SavedRoute r : routes) {
             String pointsText = extractWaypointNames(r.getWaypointsJson());
+            String pointsLabel = isEn ? ", stops: " : ", точки: ";
             descriptions.add(String.format(
-                    "«%s» (%s, %s%s)",
+                    "\"%s\" (%s, %s%s)",
                     r.getTitle(),
                     r.getDistance(),
                     r.getDuration(),
-                    pointsText.isEmpty() ? "" : ", точки: " + pointsText
+                    pointsText.isEmpty() ? "" : pointsLabel + pointsText
             ));
         }
         return String.join("; ", descriptions);

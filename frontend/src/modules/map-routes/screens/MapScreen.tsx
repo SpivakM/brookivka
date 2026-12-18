@@ -19,6 +19,7 @@ import { COLORS } from '../../../shared/constants/theme';
 import { useTheme } from '../../../shared/context/ThemeContext';
 import { useAuth } from '../../../shared/context/AuthContext';
 import { useRoutes } from '../../../shared/context/RoutesContext';
+import { useLanguage } from '../../../shared/context/LanguageContext';
 import { Coordinates, Landmark } from '../../../shared/types/landmark.types';
 
 import { fetchNearbyLandmarksApi } from '../api/routesApi';
@@ -35,7 +36,6 @@ import { useWalkingRoute } from '../hooks/useWalkingRoute';
 import { useSavedRoutes } from '../hooks/useSavedRoutes';
 import { RouteItem } from '../types/route.types';
 import {
-  buildPresetRoutes,
   extractLandmarkTags,
   getNextRouteNumber,
   isSameWaypoints,
@@ -57,9 +57,95 @@ interface MapScreenProps {
 
 export const MapScreen: React.FC<MapScreenProps> = ({ navigation }) => {
   const { colors, themeMode } = useTheme();
+  const { t, language } = useLanguage();
   const isDark = themeMode === 'dark';
   const { token, user } = useAuth();
   const isAuthenticated = Boolean(user && token);
+
+  const estimateWalkStats = useCallback(
+    (points: LandmarkWithMeta[]) => {
+      if (points.length < 2) {
+        return { distance: `0.5 ${t.map.km}`, duration: `10 ${t.map.min}` };
+      }
+
+      let totalKm = 0;
+      for (let i = 0; i < points.length - 1; i++) {
+        const dLat = (points[i + 1].latitude - points[i].latitude) * 111;
+        const dLng =
+          (points[i + 1].longitude - points[i].longitude) *
+          111 *
+          Math.cos((points[i].latitude * Math.PI) / 180);
+        totalKm += Math.sqrt(dLat * dLat + dLng * dLng) * 1.25;
+      }
+
+      const minutes = Math.max(5, Math.round((totalKm / 4.5) * 60));
+      return {
+        distance: `${totalKm.toFixed(1)} ${t.map.km}`,
+        duration: `${minutes} ${t.map.min}`,
+      };
+    },
+    [t.map.km, t.map.min]
+  );
+
+  const buildPresetRoutes = useCallback(
+    (allLandmarks: LandmarkWithMeta[]): RouteItem[] => {
+      if (allLandmarks.length < 2) return [];
+
+      const presets: RouteItem[] = [];
+
+      const classicWaypoints = allLandmarks.slice(0, Math.min(4, allLandmarks.length));
+      if (classicWaypoints.length >= 2) {
+        const stats = estimateWalkStats(classicWaypoints);
+        presets.push({
+          id: 'preset-classic',
+          title: t.map.presetClassic,
+          distance: stats.distance,
+          duration: stats.duration,
+          rating: '4.9',
+          waypoints: classicWaypoints,
+          isPreset: true,
+        });
+      }
+
+      const historicPool = allLandmarks.filter((l) => l.buildYear || l.architectureStyle);
+      const historicWaypoints = (historicPool.length >= 2 ? historicPool : allLandmarks.slice(1)).slice(
+        0,
+        Math.min(3, allLandmarks.length)
+      );
+      if (historicWaypoints.length >= 2) {
+        const stats = estimateWalkStats(historicWaypoints);
+        presets.push({
+          id: 'preset-architecture',
+          title: t.map.presetArchitecture,
+          distance: stats.distance,
+          duration: stats.duration,
+          rating: '4.8',
+          waypoints: historicWaypoints,
+          isPreset: true,
+        });
+      }
+
+      const shortWaypoints =
+        allLandmarks.length >= 4
+          ? [allLandmarks[allLandmarks.length - 1], allLandmarks[0], allLandmarks[1]]
+          : allLandmarks.slice(-2);
+      if (shortWaypoints.length >= 2) {
+        const stats = estimateWalkStats(shortWaypoints);
+        presets.push({
+          id: 'preset-express',
+          title: t.map.presetExpress,
+          distance: stats.distance,
+          duration: stats.duration,
+          rating: '4.8',
+          waypoints: shortWaypoints,
+          isPreset: true,
+        });
+      }
+
+      return presets;
+    },
+    [estimateWalkStats, t.map.presetClassic, t.map.presetArchitecture, t.map.presetExpress]
+  );
 
   const {
     pickedRoutes,
@@ -160,7 +246,7 @@ export const MapScreen: React.FC<MapScreenProps> = ({ navigation }) => {
 
       return matchesSearch && matchesCategory;
     });
-  }, [landmarks, searchQuery, selectedCategories]);
+  }, [landmarks, searchQuery, selectedCategories, buildPresetRoutes]);
 
   useEffect(() => {
     const initLocationAndData = async () => {
@@ -186,7 +272,7 @@ export const MapScreen: React.FC<MapScreenProps> = ({ navigation }) => {
     };
 
     initLocationAndData();
-  }, []);
+  }, [language]);
 
   const toggleWaypoint = (landmark: LandmarkWithMeta) => {
     setCustomWaypoints((prev) => {
@@ -235,14 +321,14 @@ export const MapScreen: React.FC<MapScreenProps> = ({ navigation }) => {
   const handleSaveCustomRoute = () => {
     if (customWaypoints.length === 0 || isCurrentRouteSaved) return;
 
-    const distanceStr = routeStats ? `${routeStats.distance.toFixed(1)} км` : '—';
-    const durationStr = routeStats ? `${Math.round(routeStats.duration)} хв` : '—';
+    const distanceStr = routeStats ? `${routeStats.distance.toFixed(1)} ${t.map.km}` : '—';
+    const durationStr = routeStats ? `${Math.round(routeStats.duration)} ${t.map.min}` : '—';
 
     setPickedRoutes((prev) => {
       const nextNum = getNextRouteNumber(prev);
       const newRoute: RouteItem = {
         id: `custom-${Date.now()}`,
-        title: `Маршрут №${nextNum}`,
+        title: `${t.map.routeNumberPrefix}${nextNum}`,
         distance: distanceStr,
         duration: durationStr,
         waypoints: [...customWaypoints],
@@ -257,13 +343,13 @@ export const MapScreen: React.FC<MapScreenProps> = ({ navigation }) => {
   const handleSaveCurrentCustomToAccount = async () => {
     if (!isAuthenticated || customWaypoints.length === 0 || isCurrentRouteBookmarked) return;
 
-    const distanceStr = routeStats ? `${routeStats.distance.toFixed(1)} км` : '—';
-    const durationStr = routeStats ? `${Math.round(routeStats.duration)} хв` : '—';
+    const distanceStr = routeStats ? `${routeStats.distance.toFixed(1)} ${t.map.km}` : '—';
+    const durationStr = routeStats ? `${Math.round(routeStats.duration)} ${t.map.min}` : '—';
     const nextNum = getNextRouteNumber([...savedRoutes, ...pickedRoutes]);
 
     const routeToSave: RouteItem = {
       id: matchedPickedRoute ? matchedPickedRoute.id : `saved-${Date.now()}`,
-      title: matchedPickedRoute ? matchedPickedRoute.title : `Маршрут №${nextNum}`,
+      title: matchedPickedRoute ? matchedPickedRoute.title : `${t.map.routeNumberPrefix}${nextNum}`,
       distance: distanceStr,
       duration: durationStr,
       waypoints: [...customWaypoints],
@@ -351,7 +437,7 @@ export const MapScreen: React.FC<MapScreenProps> = ({ navigation }) => {
           setSearchQuery(text);
           if (!isSearchOpen) setIsSearchOpen(true);
         }}
-        placeholder="Search sites, routes, or areas..."
+        placeholder={t.map.searchPlaceholder}
         onFocus={() => {
           setIsSearchOpen(true);
           setIsRoutesOpen(false);
@@ -379,14 +465,14 @@ export const MapScreen: React.FC<MapScreenProps> = ({ navigation }) => {
             ]}
           >
             <View style={styles.searchDropdownHeader}>
-              <Text style={styles.searchDropdownTitle}>Рекомендовані маршрути</Text>
+              <Text style={styles.searchDropdownTitle}>{t.map.recommendedRoutes}</Text>
               <TouchableOpacity
                 onPress={() => {
                   setIsSearchOpen(false);
                   Keyboard.dismiss();
                 }}
               >
-                <Text style={styles.closeSearchText}>✕ Закрити</Text>
+                <Text style={styles.closeSearchText}>✕ {t.map.close}</Text>
               </TouchableOpacity>
             </View>
             <FlatList
@@ -466,7 +552,7 @@ export const MapScreen: React.FC<MapScreenProps> = ({ navigation }) => {
           {isLoadingLandmarks && (
             <View style={styles.loaderBadge}>
               <ActivityIndicator size="small" color={COLORS.buttonBrown} />
-              <Text style={styles.loaderText}>Завантаження пам'яток...</Text>
+              <Text style={styles.loaderText}>{t.map.loadingLandmarks}</Text>
             </View>
           )}
 
@@ -480,7 +566,7 @@ export const MapScreen: React.FC<MapScreenProps> = ({ navigation }) => {
                 setIsSearchOpen(false);
               }}
             >
-              <Text style={styles.routesTitle}>PICKED ROUTES</Text>
+              <Text style={styles.routesTitle}>{t.map.pickedRoutes}</Text>
               <Text style={styles.arrowIcon}>{isRoutesOpen ? '▲' : '▼'}</Text>
             </TouchableOpacity>
 
@@ -493,7 +579,7 @@ export const MapScreen: React.FC<MapScreenProps> = ({ navigation }) => {
                   setIsRoutesOpen(false);
                   setIsSearchOpen(false);
                 }}
-                accessibilityLabel="Збережені маршрути"
+                accessibilityLabel={t.map.savedRoutes}
               >
                 <StarIcon
                   color={isSavedOpen ? '#D4AF37' : '#F5F0E1'}
@@ -543,7 +629,7 @@ export const MapScreen: React.FC<MapScreenProps> = ({ navigation }) => {
                       fontSize: 13,
                     }}
                   >
-                    Маршрутів ще не обрано!
+                    {t.map.noPickedRoutes}
                   </Text>
                 }
               />
@@ -561,7 +647,7 @@ export const MapScreen: React.FC<MapScreenProps> = ({ navigation }) => {
                 },
               ]}
             >
-              <Text style={styles.savedDropdownLabel}>Збережені маршрути</Text>
+              <Text style={styles.savedDropdownLabel}>{t.map.savedRoutes}</Text>
               {isLoadingSaved ? (
                 <ActivityIndicator
                   size="small"
@@ -594,7 +680,7 @@ export const MapScreen: React.FC<MapScreenProps> = ({ navigation }) => {
                         fontSize: 13,
                       }}
                     >
-                      Збережених маршрутів ще немає!
+                      {t.map.noSavedRoutes}
                     </Text>
                   }
                 />
@@ -612,8 +698,8 @@ export const MapScreen: React.FC<MapScreenProps> = ({ navigation }) => {
                     setInspectingRoute({
                       id: 'current-preview',
                       title: activeRouteTitle,
-                      distance: routeStats ? `${routeStats.distance.toFixed(1)} км` : '—',
-                      duration: routeStats ? `${Math.round(routeStats.duration)} хв` : '—',
+                      distance: routeStats ? `${routeStats.distance.toFixed(1)} ${t.map.km}` : '—',
+                      duration: routeStats ? `${Math.round(routeStats.duration)} ${t.map.min}` : '—',
                       waypoints: customWaypoints,
                     })
                   }
@@ -625,11 +711,13 @@ export const MapScreen: React.FC<MapScreenProps> = ({ navigation }) => {
                     {activeRouteTitle}
                   </Text>
                   <View style={styles.pointsPill}>
-                    <Text style={styles.pointsPillText}>{customWaypoints.length} т.</Text>
+                    <Text style={styles.pointsPillText}>
+                      {customWaypoints.length} {t.map.pointsShort}
+                    </Text>
                   </View>
                   {routeStats && (
                     <Text style={[styles.customRouteSub, { color: barSubColor }]}>
-                      {routeStats.distance.toFixed(1)} км • {Math.round(routeStats.duration)} хв
+                      {routeStats.distance.toFixed(1)} {t.map.km} • {Math.round(routeStats.duration)} {t.map.min}
                     </Text>
                   )}
                 </TouchableOpacity>
@@ -640,13 +728,13 @@ export const MapScreen: React.FC<MapScreenProps> = ({ navigation }) => {
                     setInspectingRoute({
                       id: 'current-preview',
                       title: activeRouteTitle,
-                      distance: routeStats ? `${routeStats.distance.toFixed(1)} км` : '—',
-                      duration: routeStats ? `${Math.round(routeStats.duration)} хв` : '—',
+                      distance: routeStats ? `${routeStats.distance.toFixed(1)} ${t.map.km}` : '—',
+                      duration: routeStats ? `${Math.round(routeStats.duration)} ${t.map.min}` : '—',
                       waypoints: customWaypoints,
                     })
                   }
                   hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                  accessibilityLabel="Схема поточного маршруту"
+                  accessibilityLabel="Route scheme"
                 >
                   <InfoBadgeIcon color={isDark ? '#D4AF37' : COLORS.buttonBrown} size={20} />
                 </TouchableOpacity>
@@ -668,12 +756,12 @@ export const MapScreen: React.FC<MapScreenProps> = ({ navigation }) => {
                       {isOptimalMode && <View style={styles.customCheckboxDot} />}
                     </View>
                     <Text style={[styles.optimalToggleText, { color: barSubColor }]}>
-                      Оптимальний
+                      {t.map.optimal}
                     </Text>
                   </TouchableOpacity>
                 ) : (
                   <Text style={[styles.hintText, { color: barSubColor }]}>
-                    Оберіть ще локацію
+                    {t.map.pickOneMore}
                   </Text>
                 )}
 
@@ -686,7 +774,7 @@ export const MapScreen: React.FC<MapScreenProps> = ({ navigation }) => {
                       ]}
                       onPress={handleSaveCurrentCustomToAccount}
                       disabled={isCurrentRouteBookmarked}
-                      accessibilityLabel="Зберегти в акаунт"
+                      accessibilityLabel={t.map.savedRoutes}
                     >
                       <StarIcon
                         color={
@@ -711,14 +799,14 @@ export const MapScreen: React.FC<MapScreenProps> = ({ navigation }) => {
                     disabled={!routeStats || isCurrentRouteSaved}
                   >
                     <Text style={styles.clearBtnText}>
-                      {isCurrentRouteSaved ? 'Обрано' : 'Обрати'}
+                      {isCurrentRouteSaved ? t.map.selected : t.map.select}
                     </Text>
                   </TouchableOpacity>
 
                   <TouchableOpacity
                     style={styles.trashBtn}
                     onPress={clearCustomRoute}
-                    accessibilityLabel="Очистити маршрут"
+                    accessibilityLabel="Clear route"
                   >
                     <TrashBinIcon color={isDark ? '#E09A92' : '#9E473E'} size={15} />
                   </TouchableOpacity>
