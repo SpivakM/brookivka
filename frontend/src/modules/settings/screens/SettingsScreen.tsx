@@ -13,24 +13,11 @@ import { useNavigation } from '@react-navigation/native';
 import { COLORS } from '../../../shared/constants/theme';
 import { useTheme } from '../../../shared/context/ThemeContext';
 import { useAlert } from '../../../shared/context/AlertContext';
-
-const GUIDE_TIPS = [
-    {
-        id: 'ar',
-        title: 'AR-розпізнавання пам’яток',
-        body: 'Наведіть камеру на будівлю у вкладці CAM — нейромережа визначить локацію та відкриє її історію й AI-екскурсовода.',
-    },
-    {
-        id: 'routes',
-        title: 'Пішохідні маршрути',
-        body: 'Натискайте на маркери на карті, щоб скласти власний маршрут, оптимізувати порядок точок або зберегти його у свій профіль.',
-    },
-    {
-        id: 'guide',
-        title: 'Персональний AI-гід',
-        body: 'У картці будь-якої пам’ятки натисніть «Дізнатися більше», щоб розпитати гіда про легенди або попросити порадити маршрут.',
-    },
-];
+import {
+    APP_VERSION,
+    GUIDE_TIPS,
+    SUPPORT_EMAIL,
+} from '../constants/settingsData';
 
 export const SettingsScreen: React.FC = () => {
     const insets = useSafeAreaInsets();
@@ -53,9 +40,8 @@ export const SettingsScreen: React.FC = () => {
     };
 
     const handleSupportPress = async () => {
-        const email = 'support@brookivka.app';
         const subject = encodeURIComponent('Brookivka — Підтримка');
-        const url = `mailto:${email}?subject=${subject}`;
+        const url = `mailto:${SUPPORT_EMAIL}?subject=${subject}`;
 
         const canOpen = await Linking.canOpenURL(url);
         if (canOpen) {
@@ -64,7 +50,7 @@ export const SettingsScreen: React.FC = () => {
             showAlert(
                 'info',
                 'Підтримка Brookivka',
-                `Напишіть нам на пошту:\n${email}`
+                `Напишіть нам на пошту:\n${SUPPORT_EMAIL}`
             );
         }
     };
@@ -111,7 +97,6 @@ export const SettingsScreen: React.FC = () => {
                 ]}
                 showsVerticalScrollIndicator={false}
             >
-                {/* Брендова картка застосунку з деталізованою емблемою Львова */}
                 <View
                     style={[
                         styles.heroCard,
@@ -129,7 +114,6 @@ export const SettingsScreen: React.FC = () => {
                         ]}
                     >
                         <Svg width={42} height={42} viewBox="0 0 48 48" fill="none">
-                            {/* Внутрішня декоративна рамка */}
                             <Rect
                                 x="3"
                                 y="3"
@@ -140,12 +124,7 @@ export const SettingsScreen: React.FC = () => {
                                 strokeOpacity={0.55}
                                 strokeWidth={1}
                             />
-
-                            {/* Силует львівської вежі / купола за аркою */}
-                            <Path
-                                d="M24 7L26.5 11.5H21.5L24 7Z"
-                                fill="#D4AF37"
-                            />
+                            <Path d="M24 7L26.5 11.5H21.5L24 7Z" fill="#D4AF37" />
                             <Rect
                                 x="21.5"
                                 y="11.5"
@@ -155,24 +134,18 @@ export const SettingsScreen: React.FC = () => {
                                 stroke="#D4AF37"
                                 strokeWidth={1.3}
                             />
-
-                            {/* Зовнішня ренесансна арка */}
                             <Path
                                 d="M11 33V22C11 14.8203 16.8203 9 24 9C31.1797 9 37 14.8203 37 22V33"
                                 stroke="#D4AF37"
                                 strokeWidth={2.2}
                                 strokeLinecap="round"
                             />
-
-                            {/* Внутрішній контур арки кольору пергаменту */}
                             <Path
                                 d="M15 33V22.5C15 17.5294 19.0294 13.5 24 13.5C28.9706 13.5 33 17.5294 33 22.5V33"
                                 stroke="#E0D0B0"
                                 strokeOpacity={0.85}
                                 strokeWidth={1.4}
                             />
-
-                            {/* Камені бруківки та звивиста стежка у перспективі */}
                             <Path
                                 d="M9 33.5H39"
                                 stroke="#8B5A2B"
@@ -203,7 +176,7 @@ export const SettingsScreen: React.FC = () => {
                                 BROOKIVKA
                             </Text>
                             <View style={styles.versionBadge}>
-                                <Text style={styles.versionBadgeText}>v1.0.0</Text>
+                                <Text style={styles.versionBadgeText}>{APP_VERSION}</Text>
                             </View>
                         </View>
                         <Text style={[styles.heroSubtitle, { color: colors.textSecondary }]}>
@@ -212,7 +185,6 @@ export const SettingsScreen: React.FC = () => {
                     </View>
                 </View>
 
-                {/* Секція 1: Тема оформлення з прев'ю */}
                 <Text style={[styles.sectionTitle, { color: colors.accentGold }]}>
                     ЗОВНІШНІЙ ВИГЛЯД
                 </Text>
@@ -234,7 +206,6 @@ export const SettingsScreen: React.FC = () => {
                                 </Text>
                             </View>
 
-                            {/* Міні-прев'ю активної теми */}
                             <View
                                 style={[
                                     styles.themePreviewBox,
@@ -319,7 +290,6 @@ export const SettingsScreen: React.FC = () => {
                     </View>
                 </View>
 
-                {/* Секція 2: Коротка пам'ятка користувача */}
                 <Text style={[styles.sectionTitle, { color: colors.accentGold }]}>
                     МОЖЛИВОСТІ ЗАСТОСУНКУ
                 </Text>
@@ -363,7 +333,6 @@ export const SettingsScreen: React.FC = () => {
                     })}
                 </View>
 
-                {/* Секція 3: Дозволи та підтримка */}
                 <Text style={[styles.sectionTitle, { color: colors.accentGold }]}>
                     СИСТЕМА ТА ПІДТРИМКА
                 </Text>

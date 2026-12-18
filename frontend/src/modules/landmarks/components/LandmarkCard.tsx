@@ -2,19 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { View, Text, StyleSheet, Image, TouchableOpacity } from 'react-native';
 import { COLORS } from '../../../shared/constants/theme';
 import { useTheme } from '../../../shared/context/ThemeContext';
-
-export type Landmark = {
-  id: number;
-  name: string;
-  description: string;
-  fullDescription?: string | null;
-  architectureStyle?: string | null;
-  buildYear?: number | null;
-  photoUrl?: string | null;
-  category?: string | null;
-  latitude: number;
-  longitude: number;
-};
+import { Landmark } from '../types/landmark.types';
 
 interface LandmarkCardProps {
   item: Landmark;
@@ -28,8 +16,11 @@ export const LandmarkCard = React.memo(({ item, onPress }: LandmarkCardProps) =>
   const normalizedUri = useMemo(() => {
     const raw = item.photoUrl?.trim();
     if (!raw) return null;
-    // Android Release блокує http:// без cleartext конфігу, тому форсимо https:// для зовнішніх URL
-    if (raw.startsWith('http://') && !raw.includes('localhost') && !raw.includes('10.0.2.2')) {
+    if (
+      raw.startsWith('http://') &&
+      !raw.includes('localhost') &&
+      !raw.includes('10.0.2.2')
+    ) {
       return raw.replace(/^http:\/\//i, 'https://');
     }
     return raw;
@@ -41,7 +32,10 @@ export const LandmarkCard = React.memo(({ item, onPress }: LandmarkCardProps) =>
     <TouchableOpacity
       style={[
         styles.card,
-        { backgroundColor: themeMode === 'dark' ? colors.card : COLORS.backgroundPergament },
+        {
+          backgroundColor:
+            themeMode === 'dark' ? colors.card : COLORS.backgroundPergament,
+        },
       ]}
       activeOpacity={0.88}
       onPress={onPress}
@@ -57,10 +51,7 @@ export const LandmarkCard = React.memo(({ item, onPress }: LandmarkCardProps) =>
           }}
           style={styles.cardImage}
           resizeMode="cover"
-          onError={(e) => {
-            console.warn(`[LandmarkCard] Image failed for "${item.name}":`, normalizedUri, e.nativeEvent?.error);
-            setImageError(true);
-          }}
+          onError={() => setImageError(true)}
         />
       ) : (
         <View style={[styles.cardImage, styles.placeholderContainer]}>
@@ -69,13 +60,18 @@ export const LandmarkCard = React.memo(({ item, onPress }: LandmarkCardProps) =>
       )}
 
       <View style={styles.cardContent}>
-        <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>{item.name}</Text>
+        <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>
+          {item.name}
+        </Text>
 
         {(item.category || item.buildYear) && (
           <Text
             style={[
               styles.cardSubTitle,
-              { color: themeMode === 'dark' ? colors.accentGold : COLORS.buttonBrown },
+              {
+                color:
+                  themeMode === 'dark' ? colors.accentGold : COLORS.buttonBrown,
+              },
             ]}
           >
             {item.category ? item.category : ''}
@@ -88,7 +84,12 @@ export const LandmarkCard = React.memo(({ item, onPress }: LandmarkCardProps) =>
           <Text
             style={[
               styles.cardTag,
-              { color: themeMode === 'dark' ? colors.accentGold : COLORS.borderBronze },
+              {
+                color:
+                  themeMode === 'dark'
+                    ? colors.accentGold
+                    : COLORS.borderBronze,
+              },
             ]}
           >
             Стиль: {item.architectureStyle}
@@ -109,7 +110,6 @@ export const LandmarkCard = React.memo(({ item, onPress }: LandmarkCardProps) =>
 const styles = StyleSheet.create({
   card: {
     flexDirection: 'row',
-    backgroundColor: COLORS.backgroundPergament,
     borderWidth: 1.5,
     borderColor: COLORS.borderBronze,
     borderRadius: 16,
@@ -147,24 +147,20 @@ const styles = StyleSheet.create({
   cardTitle: {
     fontSize: 17,
     fontWeight: 'bold',
-    color: COLORS.textDark,
     marginBottom: 2,
   },
   cardSubTitle: {
     fontSize: 12,
     fontWeight: '700',
-    color: COLORS.buttonBrown,
     marginBottom: 2,
   },
   cardTag: {
     fontSize: 11,
-    color: COLORS.borderBronze,
     fontStyle: 'italic',
     marginBottom: 4,
   },
   cardDescription: {
     fontSize: 13,
-    color: COLORS.textSecondary,
     lineHeight: 17,
   },
 });

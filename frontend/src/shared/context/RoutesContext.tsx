@@ -1,12 +1,12 @@
 import React, { createContext, useContext, useState } from 'react';
 import { RouteItem } from '../../modules/map-routes/components/RouteCard';
-import { BackendLandmark } from '../../modules/map-routes/screens/MapScreen';
+import { Landmark } from '../types/landmark.types';
 
 interface RoutesContextType {
     pickedRoutes: RouteItem[];
     setPickedRoutes: React.Dispatch<React.SetStateAction<RouteItem[]>>;
-    customWaypoints: BackendLandmark[];
-    setCustomWaypoints: React.Dispatch<React.SetStateAction<BackendLandmark[]>>;
+    customWaypoints: Landmark[];
+    setCustomWaypoints: React.Dispatch<React.SetStateAction<Landmark[]>>;
     isOptimalMode: boolean;
     setIsOptimalMode: React.Dispatch<React.SetStateAction<boolean>>;
 }
@@ -15,7 +15,7 @@ const RoutesContext = createContext<RoutesContextType | undefined>(undefined);
 
 export const RoutesProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
     const [pickedRoutes, setPickedRoutes] = useState<RouteItem[]>([]);
-    const [customWaypoints, setCustomWaypoints] = useState<BackendLandmark[]>([]);
+    const [customWaypoints, setCustomWaypoints] = useState<Landmark[]>([]);
     const [isOptimalMode, setIsOptimalMode] = useState<boolean>(false);
 
     return (

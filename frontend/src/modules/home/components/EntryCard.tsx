@@ -30,14 +30,16 @@ export const EntryCard: React.FC<EntryCardProps> = ({
   style,
 }) => {
   const { colors, themeMode } = useTheme();
+  const isDark = themeMode === 'dark';
 
   return (
     <TouchableOpacity
       style={[
         styles.card,
         {
-          backgroundColor:
-            themeMode === 'dark' ? 'rgba(26, 61, 47, 0.92)' : 'rgba(255, 255, 255, 0.95)',
+          backgroundColor: isDark
+            ? 'rgba(26, 61, 47, 0.92)'
+            : 'rgba(255, 255, 255, 0.95)',
         },
         style,
       ]}
@@ -50,13 +52,15 @@ export const EntryCard: React.FC<EntryCardProps> = ({
       <Text
         style={[
           styles.title,
-          { color: themeMode === 'dark' ? colors.accentGold : COLORS.primaryGreen },
+          { color: isDark ? colors.accentGold : COLORS.primaryGreen },
         ]}
       >
         {title}
       </Text>
       {subtitle ? (
-        <Text style={[styles.subtitle, { color: colors.textSecondary }]}>{subtitle}</Text>
+        <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
+          {subtitle}
+        </Text>
       ) : null}
     </TouchableOpacity>
   );
@@ -64,7 +68,6 @@ export const EntryCard: React.FC<EntryCardProps> = ({
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: 'rgba(255, 255, 255, 0.95)',
     borderRadius: 18,
     padding: 12,
     borderWidth: 2,
@@ -89,11 +92,9 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 16,
     fontWeight: '700',
-    color: COLORS.primaryGreen,
   },
   subtitle: {
     fontSize: 13,
-    color: COLORS.textSecondary,
     fontWeight: '500',
     marginTop: 2,
   },

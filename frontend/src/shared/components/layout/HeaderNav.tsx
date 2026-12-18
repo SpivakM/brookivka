@@ -1,7 +1,7 @@
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { COLORS } from '../constants/theme';
+import { COLORS } from '../../constants/theme';
 
 interface HeaderNavProps {
   onSettingsPress?: () => void;
@@ -60,13 +60,10 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 20,
     backgroundColor: COLORS.primaryGreen,
-    //borderBottomLeftRadius: 18,
-    //borderBottomRightRadius: 18,
     elevation: 6,
     shadowColor: '#000000',
     shadowOpacity: 0.2,
     shadowOffset: { width: 0, height: 3 },
-    //shadowRadius: 6,
   },
   headerButton: {
     width: 42,
