@@ -378,11 +378,29 @@ class AuthControllerTest {
         }
 
         @Test
-        void malformedIdTokenIsRejectedWithoutCreatingUser() throws Exception {
-            // A string that is not a JWT fails parsing before any network call.
-            // NOTE: the controller currently maps this to 500; 401 would be more accurate.
+        void malformedIdTokenIs401() throws Exception {
+            // Not a JWT at all: parsing fails before any call to Google.
             postJson("/api/auth/google", "{\"idToken\":\"not-a-jwt\"}")
-                    .andExpect(status().is5xxServerError());
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.message").value("Недійсний токен Google"));
+            verify(userRepository, never()).save(any());
+        }
+
+        @Test
+        void garbageWithDotsIs401() throws Exception {
+            postJson("/api/auth/google", "{\"idToken\":\"a.b.c\"}")
+                    .andExpect(status().isUnauthorized());
+            verify(userRepository, never()).save(any());
+        }
+
+        @Test
+        void wellFormedTokenWithWrongIssuerAudienceAndExpiryIs401() throws Exception {
+            // Valid JWT shape, but issuer, audience and expiry are wrong, so claim checks reject it.
+            String forged = "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9"
+                    + ".eyJpc3MiOiJodHRwczovL2V2aWwuZXhhbXBsZSIsImF1ZCI6InNvbWVvbmUtZWxzZSIsInN1YiI6IjEiLCJlbWFpbCI6InhAZXZpbC5leGFtcGxlIiwiaWF0IjoxLCJleHAiOjJ9"
+                    + ".c2lnbmF0dXJl";
+            postJson("/api/auth/google", "{\"idToken\":\"" + forged + "\"}")
+                    .andExpect(status().isUnauthorized());
             verify(userRepository, never()).save(any());
         }
     }

@@ -8,7 +8,7 @@ import {
     PanResponder,
 } from 'react-native';
 import Svg, { Defs, RadialGradient, Stop, Path } from 'react-native-svg';
-import { Landmark } from '../../landmarks/components/LandmarkCard';
+import { Landmark } from '../../landmarks/types/landmark.types';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const ARC_RX = Math.round(SCREEN_WIDTH * 0.86);

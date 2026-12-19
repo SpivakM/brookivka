@@ -48,6 +48,7 @@ export const translations = {
         },
         search: {
             placeholder: 'Пошук...',
+            filters: 'Фільтри',
         },
         home: {
             arScanner: 'AR-сканер',
@@ -268,6 +269,7 @@ export const translations = {
         },
         search: {
             placeholder: 'Search...',
+            filters: 'Filters',
         },
         home: {
             arScanner: 'AR Scanner',
