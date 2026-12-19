@@ -65,12 +65,22 @@ jest.mock('react-native-safe-area-context', () =>
 jest.mock('react-native-maps', () => {
   const React = require('react');
   const { View } = require('react-native');
-  const MapView = React.forwardRef((props, ref) => React.createElement(View, { ...props, ref }));
+  // Exposes the imperative methods screens call on the map ref.
+  const MapView = React.forwardRef((props, ref) => {
+    React.useImperativeHandle(ref, () => ({
+      fitToCoordinates: jest.fn(),
+      animateToRegion: jest.fn(),
+    }));
+    return React.createElement(View, props);
+  });
   const Stub = (props) => React.createElement(View, props);
+  // Markers get their title as an accessibility label, so tests can find and press them.
+  const Marker = (props) =>
+    React.createElement(View, { ...props, accessible: true, accessibilityLabel: props.title });
   return {
     __esModule: true,
     default: MapView,
-    Marker: Stub,
+    Marker,
     Polyline: Stub,
     Callout: Stub,
     PROVIDER_GOOGLE: 'google',

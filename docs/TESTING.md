@@ -43,7 +43,10 @@ in `jest/setup.js`. Tests use `@testing-library/react-native`.
 - Pure logic: auth validation, landmark filters/sorting, route presets and walk estimates.
 - State: `AuthContext`, `ThemeContext`, `RoutesContext`, `AlertContext`.
 - Hooks: `useSavedRoutes`, `useWalkingRoute`, `useArScanner` (timers, misses, focus/background).
-- Screens: Login and Landmarks flows, plus an `App` smoke render.
+- Screens: Login, Register + profile (edit, logout, delete), Landmarks, Map (markers, routes,
+  search, filters, saved routes), AI guide chat and Settings, plus an `App` smoke render.
+  `__tests__/helpers/renderScreen.tsx` renders a screen inside all app providers, optionally
+  logged in or in English.
 
 ## Coverage
 
