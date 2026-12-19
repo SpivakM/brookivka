@@ -146,6 +146,14 @@
                             <goal>report</goal>
                         </goals>
                     </execution>
+                    <!-- Re-generate after failsafe so the report also counts the PostGIS integration tests. -->
+                    <execution>
+                        <id>report-with-integration-tests</id>
+                        <phase>verify</phase>
+                        <goals>
+                            <goal>report</goal>
+                        </goals>
+                    </execution>
                 </executions>
             </plugin>
             <plugin>

@@ -47,6 +47,20 @@ in `jest/setup.js`. Tests use `@testing-library/react-native`.
 
 ## Coverage
 
-`mvn test` writes a JaCoCo report to `backend/target/site/jacoco/index.html`.
-`backend/lombok.config` marks Lombok-generated code (getters, builders, `equals`, ...)
-as generated, so the report counts only code people wrote.
+Every pull request gets a **Test coverage** comment from CI, updated on each push. It shows
+lines and branches covered for the backend, mobile app and AI service, the change against the
+base branch (`dev` or `main`), and a breakdown by package, module or file, lowest first.
+The same report appears in the run's job summary on the Actions tab.
+
+How it works (`.github/workflows/tests.yml`, job `coverage`):
+
+- Each test job uploads its coverage file: JaCoCo XML (backend, unit + PostGIS tests),
+  Jest `coverage-summary.json` (frontend), coverage.py JSON with branches (AI service).
+- `.github/scripts/coverage_summary.py` turns them into one Markdown table.
+- Pushes to `main` and `dev` save the totals as the `coverage-summary` artifact; PRs compare
+  against the latest one from their base branch.
+
+Locally: `mvn verify` writes `backend/target/site/jacoco/index.html`; `npx jest --coverage` writes
+`frontend/coverage/`; `pytest --cov=app --cov-branch` prints the AI service table.
+`backend/lombok.config` marks Lombok-generated code as generated, so JaCoCo counts only code
+people wrote.

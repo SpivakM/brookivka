@@ -54,7 +54,14 @@ jobs:
           cache: pip
           cache-dependency-path: ai-service/requirements-test.txt
       - run: pip install -r requirements-test.txt
-      - run: pytest --cov=app --cov-report=term-missing
+      - run: pytest --cov=app --cov-branch --cov-report=term-missing --cov-report=json:coverage.json
+      - name: Upload coverage
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-service-coverage
+          path: ai-service/coverage.json
+          if-no-files-found: ignore
 
   frontend:
     name: Frontend (React Native)
@@ -72,4 +79,94 @@ jobs:
       - run: npm ci --ignore-scripts
       - name: Type check
         run: npx tsc --noEmit
-      - run: npx jest --ci --coverage
+      - run: npx jest --ci --coverage --coverageReporters=json-summary --coverageReporters=text-summary
+      - name: Upload coverage
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-coverage
+          path: frontend/coverage/coverage-summary.json
+          if-no-files-found: ignore
+
+  coverage:
+    name: Coverage report
+    needs: [backend, ai-service, frontend]
+    # Runs even when a test job fails, so the parts that ran still get reported.
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download coverage from this run
+        uses: actions/download-artifact@v4
+        with:
+          pattern: '*-coverage'
+          path: coverage-in
+
+      - name: Find the latest coverage on the base branch
+        id: base
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run_id=$(gh run list -R "$GITHUB_REPOSITORY" --workflow tests.yml \
+            --branch "${{ github.base_ref }}" --event push --status success --limit 1 \
+            --json databaseId --jq '.[0].databaseId // empty')
+          echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
+
+      - name: Download base branch coverage
+        if: steps.base.outputs.run_id != ''
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: coverage-summary
+          path: coverage-base
+          run-id: ${{ steps.base.outputs.run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Build the report
+        run: |
+          python3 .github/scripts/coverage_summary.py \
+            --backend coverage-in/backend-coverage/jacoco.xml \
+            --frontend coverage-in/frontend-coverage/coverage-summary.json \
+            --ai coverage-in/ai-service-coverage/coverage.json \
+            --base coverage-base/coverage-summary.json \
+            --base-name "${{ github.base_ref }}" \
+            --markdown coverage.md \
+            --json coverage-summary.json
+          cat coverage.md >> "$GITHUB_STEP_SUMMARY"
+
+      # Kept on main/dev pushes so later PRs can compare against it.
+      - name: Save coverage totals
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-summary
+          path: coverage-summary.json
+
+      - name: Post or update the PR comment
+        if: github.event_name == 'pull_request'
+        # PRs from forks get a read-only token; the report is still in the job summary.
+        continue-on-error: true
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const marker = '<!-- coverage-report -->';
+            const body = `${marker}\n${fs.readFileSync('coverage.md', 'utf8')}`;
+            const { owner, repo } = context.repo;
+            const issue_number = context.issue.number;
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              owner, repo, issue_number, per_page: 100,
+            });
+            const existing = comments.find(
+              (c) => c.user.type === 'Bot' && c.body.includes(marker),
+            );
+            if (existing) {
+              await github.rest.issues.updateComment({ owner, repo, comment_id: existing.id, body });
+            } else {
+              await github.rest.issues.createComment({ owner, repo, issue_number, body });
+            }
