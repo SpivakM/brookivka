@@ -10,6 +10,7 @@ import {
     matchLandmarkByPhoto,
     RecognizedLandmark,
 } from '../api/recognitionApi';
+import { useLanguage } from '../../../shared/context/LanguageContext';
 
 const LVIV_FALLBACK_COORDS = {
     latitude: 49.8412,
@@ -31,6 +32,11 @@ export function useArScanner(navigation?: any, isOverlayOpen?: boolean) {
     const [isScreenFocused, setIsScreenFocused] = useState(true);
     const [appActive, setAppActive] = useState(AppState.currentState === 'active');
     const [isCameraReady, setIsCameraReady] = useState(false);
+
+    const { language } = useLanguage();
+    // A ref keeps the scan loop stable when the language changes.
+    const languageRef = useRef(language);
+    languageRef.current = language;
 
     const cameraRef = useRef<Camera>(null);
     const coordsRef = useRef(LVIV_FALLBACK_COORDS);
@@ -136,6 +142,7 @@ export function useArScanner(navigation?: any, isOverlayOpen?: boolean) {
                     latitude: coordsRef.current.latitude,
                     longitude: coordsRef.current.longitude,
                     gpsAccuracyMeters: coordsRef.current.accuracy,
+                    lang: languageRef.current,
                 });
 
                 const resolvedLandmark: RecognizedLandmark | null =

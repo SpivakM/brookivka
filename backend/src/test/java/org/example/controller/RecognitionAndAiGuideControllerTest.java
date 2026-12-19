@@ -49,7 +49,7 @@ class RecognitionAndAiGuideControllerTest {
 
     @Test
     void recognitionForwardsAllFieldsAndReturnsServiceResult() throws Exception {
-        when(recognitionService.recognizeLandmark(any(), eq(49.8418), eq(24.0316), eq(12.0), eq(87.5), eq(10.0)))
+        when(recognitionService.recognizeLandmark(any(), eq(49.8418), eq(24.0316), eq(12.0), eq(87.5), eq(10.0), eq("uk")))
                 .thenReturn(RecognitionMatchResponseDto.builder()
                         .status("MATCHED")
                         .requestId("req-1")
@@ -74,7 +74,7 @@ class RecognitionAndAiGuideControllerTest {
 
     @Test
     void optionalSensorFieldsMayBeOmitted() throws Exception {
-        when(recognitionService.recognizeLandmark(any(), anyDouble(), anyDouble(), isNull(), isNull(), isNull()))
+        when(recognitionService.recognizeLandmark(any(), anyDouble(), anyDouble(), isNull(), isNull(), isNull(), eq("uk")))
                 .thenReturn(RecognitionMatchResponseDto.builder().status("NOT_FOUND").build());
 
         mvc.perform(multipart("/api/recognition/match").file(image)
@@ -85,17 +85,30 @@ class RecognitionAndAiGuideControllerTest {
     }
 
     @Test
+    void languageParameterIsForwarded() throws Exception {
+        when(recognitionService.recognizeLandmark(any(), anyDouble(), anyDouble(), any(), any(), any(), eq("en")))
+                .thenReturn(RecognitionMatchResponseDto.builder().status("MATCHED").build());
+
+        mvc.perform(multipart("/api/recognition/match").file(image)
+                        .param("latitude", "49.84")
+                        .param("longitude", "24.03")
+                        .param("lang", "en"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("MATCHED"));
+    }
+
+    @Test
     void missingImageOrCoordinatesIs400() throws Exception {
         mvc.perform(multipart("/api/recognition/match").param("latitude", "1").param("longitude", "2"))
                 .andExpect(status().isBadRequest());
         mvc.perform(multipart("/api/recognition/match").file(image).param("latitude", "1"))
                 .andExpect(status().isBadRequest());
-        verify(recognitionService, never()).recognizeLandmark(any(), anyDouble(), anyDouble(), any(), any(), any());
+        verify(recognitionService, never()).recognizeLandmark(any(), anyDouble(), anyDouble(), any(), any(), any(), any());
     }
 
     @Test
     void serviceErrorsKeepTheirStatus() throws Exception {
-        when(recognitionService.recognizeLandmark(any(), anyDouble(), anyDouble(), any(), any(), any()))
+        when(recognitionService.recognizeLandmark(any(), anyDouble(), anyDouble(), any(), any(), any(), any()))
                 .thenThrow(new ResponseStatusException(HttpStatus.BAD_GATEWAY, "AI recognition service is unavailable"));
 
         mvc.perform(multipart("/api/recognition/match").file(image)
@@ -116,7 +129,7 @@ class RecognitionAndAiGuideControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"landmarkName":"Ратуша","context":"Опис","userMessage":"Коли збудували?",
-                                 "suggestedRoutesContext":"«Класична» (A -> B)"}
+                                 "suggestedRoutesContext":"«Класична» (A -> B)","language":"en"}
                                 """))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.reply").value("Ратушу збудували у 1835 році."));
@@ -126,6 +139,7 @@ class RecognitionAndAiGuideControllerTest {
         assertThat(captor.getValue().getLandmarkName()).isEqualTo("Ратуша");
         assertThat(captor.getValue().getUserMessage()).isEqualTo("Коли збудували?");
         assertThat(captor.getValue().getSuggestedRoutesContext()).isEqualTo("«Класична» (A -> B)");
+        assertThat(captor.getValue().getLanguage()).isEqualTo("en");
     }
 
     @Test

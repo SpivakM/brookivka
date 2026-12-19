@@ -96,6 +96,7 @@ it('sends a frame ~600 ms after the camera is ready, with the Lviv fallback GPS'
     latitude: 49.8412,
     longitude: 24.0308,
     gpsAccuracyMeters: 600,
+    lang: 'uk',
   });
 });
 
@@ -207,4 +208,23 @@ it('does not start a second request while one is in flight', async () => {
   await tick(2500);
   expect(match).toHaveBeenCalledTimes(1);
   await act(async () => resolve(notFound()));
+});
+
+it('sends the app language with each frame', async () => {
+  const AsyncStorage = require('@react-native-async-storage/async-storage').default;
+  const React = require('react');
+  const { LanguageProvider } = require('../../src/shared/context/LanguageContext');
+  await AsyncStorage.setItem('app_language', 'en');
+  match.mockResolvedValue(notFound());
+
+  const hook = await renderHook(() => useArScanner(), {
+    wrapper: ({ children }: { children: any }) => React.createElement(LanguageProvider, null, children),
+  });
+  await act(async () => {});
+  (hook.result.current.cameraRef as any).current = { takePhoto };
+  await act(async () => hook.result.current.setIsCameraReady(true));
+  await tick(600);
+
+  expect(match).toHaveBeenCalledWith(expect.objectContaining({ lang: 'en' }));
+  AsyncStorage.__reset();
 });

@@ -44,7 +44,7 @@ export const LandmarksScreen: React.FC = () => {
     try {
       setLoading(true);
       setError(null);
-      const data = await fetchNearbyLandmarks();
+      const data = await fetchNearbyLandmarks(undefined, undefined, undefined, language);
       setLandmarks(data);
     } catch (err: any) {
       const message = err.message || 'Network error';

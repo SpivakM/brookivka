@@ -46,6 +46,13 @@ describe('matchLandmarkByPhoto', () => {
     expect(form.longitude).toBe('24.0316');
     expect(form.gpsAccuracyMeters).toBe('12');
     expect(form.headingDegrees).toBe('87.5');
+    expect(form.lang).toBe('uk');
+  });
+
+  it('sends the requested language', async () => {
+    const fetchFn = installFetch(mockResponse());
+    await matchLandmarkByPhoto({ photoUri: 'a.jpg', latitude: 1, longitude: 2, lang: 'en' });
+    expect(parts(fetchFn.mock.calls[0][1].body).lang).toBe('en');
   });
 
   it('does not double-prefix file:// URIs', async () => {

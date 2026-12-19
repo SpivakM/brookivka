@@ -7,7 +7,7 @@ import {
     Dimensions,
     StatusBar,
 } from 'react-native';
-import { useLanguage } from '../context/LanguageContext';
+import { useLanguage } from '../../context/LanguageContext';
 
 interface AnimatedSplashScreenProps {
     onAnimationFinish: () => void;
