@@ -261,7 +261,8 @@ export const MapScreen: React.FC<MapScreenProps> = ({ navigation }) => {
         const data = await fetchNearbyLandmarksApi(
           LVIV_INITIAL_REGION.latitude,
           LVIV_INITIAL_REGION.longitude,
-          3000
+          3000,
+          language
         );
         setLandmarks(data);
       } catch (error) {
