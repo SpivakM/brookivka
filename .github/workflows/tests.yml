@@ -39,6 +39,15 @@ jobs:
           name: backend-coverage
           path: backend/target/site/jacoco
           if-no-files-found: ignore
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-results
+          path: |
+            backend/target/surefire-reports/*.xml
+            backend/target/failsafe-reports/*.xml
+          if-no-files-found: ignore
 
   ai-service:
     name: AI service (FastAPI)
@@ -54,13 +63,21 @@ jobs:
           cache: pip
           cache-dependency-path: ai-service/requirements-test.txt
       - run: pip install -r requirements-test.txt
-      - run: pytest --cov=app --cov-branch --cov-report=term-missing --cov-report=json:coverage.json
+      - name: Run tests
+        run: pytest --cov=app --cov-branch --cov-report=term-missing --cov-report=json:coverage.json --tb=short --junitxml=test-results.xml
       - name: Upload coverage
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: ai-service-coverage
           path: ai-service/coverage.json
+          if-no-files-found: ignore
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-service-results
+          path: ai-service/test-results.xml
           if-no-files-found: ignore
 
   frontend:
@@ -76,10 +93,18 @@ jobs:
           node-version: '22'
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-      - run: npm ci --ignore-scripts
+      - name: Install dependencies
+        id: install
+        run: npm ci --ignore-scripts
       - name: Type check
         run: npx tsc --noEmit
-      - run: npx jest --ci --coverage --coverageReporters=json-summary --coverageReporters=text-summary
+      - name: Run tests
+        # Runs even if the type check failed, so the report shows both problems at once.
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: >
+          npx jest --ci --coverage
+          --coverageReporters=json-summary --coverageReporters=text-summary
+          --json --outputFile=jest-results.json
       - name: Upload coverage
         if: always()
         uses: actions/upload-artifact@v4
@@ -87,11 +112,20 @@ jobs:
           name: frontend-coverage
           path: frontend/coverage/coverage-summary.json
           if-no-files-found: ignore
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-results
+          path: frontend/jest-results.json
+          if-no-files-found: ignore
 
-  coverage:
-    name: Coverage report
+  report:
+    # This is the one check to make required in branch protection: it fails
+    # whenever any test job failed or was cancelled.
+    name: Test report
     needs: [backend, ai-service, frontend]
-    # Runs even when a test job fails, so the parts that ran still get reported.
+    # Runs even when a test job fails, so failures and coverage still get reported.
     if: always()
     runs-on: ubuntu-latest
     permissions:
@@ -101,10 +135,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Download coverage from this run
+      - name: Download results and coverage from this run
         uses: actions/download-artifact@v4
         with:
-          pattern: '*-coverage'
           path: coverage-in
 
       - name: Find the latest coverage on the base branch
@@ -130,10 +163,17 @@ jobs:
 
       - name: Build the report
         run: |
-          python3 .github/scripts/coverage_summary.py \
+          python3 .github/scripts/test_report.py \
             --backend coverage-in/backend-coverage/jacoco.xml \
             --frontend coverage-in/frontend-coverage/coverage-summary.json \
             --ai coverage-in/ai-service-coverage/coverage.json \
+            --backend-tests coverage-in/backend-results \
+            --frontend-tests coverage-in/frontend-results/jest-results.json \
+            --ai-tests coverage-in/ai-service-results/test-results.xml \
+            --status-backend "${{ needs.backend.result }}" \
+            --status-frontend "${{ needs.frontend.result }}" \
+            --status-ai "${{ needs.ai-service.result }}" \
+            --run-url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
             --base coverage-base/coverage-summary.json \
             --base-name "${{ github.base_ref }}" \
             --markdown coverage.md \
@@ -142,6 +182,7 @@ jobs:
 
       # Kept on main/dev pushes so later PRs can compare against it.
       - name: Save coverage totals
+        if: ${{ !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
         uses: actions/upload-artifact@v4
         with:
           name: coverage-summary
@@ -170,3 +211,11 @@ jobs:
             } else {
               await github.rest.issues.createComment({ owner, repo, issue_number, body });
             }
+
+      # Last step: makes this check red when any test job failed, so branch
+      # protection can block the merge with a single required check.
+      - name: Fail if any test job failed
+        if: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+        run: |
+          echo "::error::Backend: ${{ needs.backend.result }}, AI service: ${{ needs.ai-service.result }}, Frontend: ${{ needs.frontend.result }}"
+          exit 1

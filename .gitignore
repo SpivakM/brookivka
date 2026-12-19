@@ -50,6 +50,8 @@ __pycache__/
 .coverage
 coverage.xml
 coverage.json
+jest-results.json
+test-results.xml
 *.py[cod]
 .env
 .env.*
