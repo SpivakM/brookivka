@@ -45,9 +45,8 @@ in `jest/setup.js`. Tests use `@testing-library/react-native`.
 - Hooks: `useSavedRoutes`, `useWalkingRoute`, `useArScanner` (timers, misses, focus/background).
 - Screens: Login and Landmarks flows, plus an `App` smoke render.
 
-## Known issues pinned by tests
+## Coverage
 
-- `ai-service` reranker: a cosine similarity just below 0 scores higher than one just above 0
-  (`test_visual_score_is_monotonic_in_cosine_similarity`, marked `xfail(strict=True)`; remove the
-  marker when the mapping is fixed).
-- `POST /api/auth/google` returns 500 for a malformed token; 401 would be more accurate.
+`mvn test` writes a JaCoCo report to `backend/target/site/jacoco/index.html`.
+`backend/lombok.config` marks Lombok-generated code (getters, builders, `equals`, ...)
+as generated, so the report counts only code people wrote.
