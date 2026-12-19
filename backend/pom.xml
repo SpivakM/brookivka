@@ -133,6 +133,17 @@
                 <groupId>org.jacoco</groupId>
                 <artifactId>jacoco-maven-plugin</artifactId>
                 <version>0.8.12</version>
+                <configuration>
+                    <!-- CI runs `mvn test` and then `mvn verify` for the PostGIS tests; both add to the same
+                         target/jacoco.exec, so the final report has unit and integration coverage.
+                         (true is JaCoCo's default; spelled out so it isn't changed by accident.) -->
+                    <append>true</append>
+                    <excludes>
+                        <!-- Entry point and startup seed data, not logic: never run by tests. -->
+                        <exclude>org/example/Main.class</exclude>
+                        <exclude>org/example/config/DataInitializer*</exclude>
+                    </excludes>
+                </configuration>
                 <executions>
                     <execution>
                         <goals>
@@ -142,6 +153,14 @@
                     <execution>
                         <id>report</id>
                         <phase>test</phase>
+                        <goals>
+                            <goal>report</goal>
+                        </goals>
+                    </execution>
+                    <!-- Re-generate after failsafe so the report also counts the PostGIS integration tests. -->
+                    <execution>
+                        <id>report-with-integration-tests</id>
+                        <phase>verify</phase>
                         <goals>
                             <goal>report</goal>
                         </goals>

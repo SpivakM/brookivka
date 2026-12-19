@@ -11,6 +11,8 @@ import com.google.api.client.googleapis.auth.oauth2.GoogleIdTokenVerifier;
 import com.google.api.client.http.javanet.NetHttpTransport;
 import com.google.api.client.json.gson.GsonFactory;
 
+import java.io.IOException;
+import java.security.GeneralSecurityException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -256,8 +258,26 @@ public class AuthController {
                     .setAudience(Collections.singletonList("742514021737-noah296n13ipj700n0ocg6qljmig66q2.apps.googleusercontent.com"))
                     .build();
 
-            GoogleIdToken idToken = verifier.verify(request.idToken());
-            if (idToken == null) {
+            // A token that can't even be parsed as a JWT is the client's fault: 401, not 500.
+            GoogleIdToken idToken;
+            try {
+                idToken = GoogleIdToken.parse(GsonFactory.getDefaultInstance(), request.idToken());
+            } catch (IOException | RuntimeException e) {
+                return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                        .body(Map.of("message", "Недійсний токен Google"));
+            }
+
+            boolean valid;
+            try {
+                valid = verifier.verify(idToken);
+            } catch (GeneralSecurityException e) {
+                valid = false;
+            } catch (IOException e) {
+                // Google's public keys could not be fetched: a temporary upstream problem.
+                return ResponseEntity.status(HttpStatus.BAD_GATEWAY)
+                        .body(Map.of("message", "Не вдалося перевірити Google-акаунт, спробуйте пізніше"));
+            }
+            if (!valid) {
                 return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                         .body(Map.of("message", "Недійсний токен Google"));
             }

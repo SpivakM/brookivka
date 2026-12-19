@@ -7,6 +7,11 @@ on:
     branches: [main, dev]
   workflow_dispatch:
 
+# Test jobs run code from the PR, so they get a read-only token. Only the report
+# job asks for more (to post the PR comment), see below.
+permissions:
+  contents: read
+
 concurrency:
   group: tests-${{ github.ref }}
   cancel-in-progress: true
@@ -20,6 +25,9 @@ jobs:
         working-directory: backend
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Don't leave the token in .git/config, where code from the PR could read it.
+          persist-credentials: false
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -39,6 +47,15 @@ jobs:
           name: backend-coverage
           path: backend/target/site/jacoco
           if-no-files-found: ignore
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-results
+          path: |
+            backend/target/surefire-reports/*.xml
+            backend/target/failsafe-reports/*.xml
+          if-no-files-found: ignore
 
   ai-service:
     name: AI service (FastAPI)
@@ -48,13 +65,31 @@ jobs:
         working-directory: ai-service
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Don't leave the token in .git/config, where code from the PR could read it.
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
           cache: pip
           cache-dependency-path: ai-service/requirements-test.txt
       - run: pip install -r requirements-test.txt
-      - run: pytest --cov=app --cov-report=term-missing
+      - name: Run tests
+        run: pytest --cov=app --cov-branch --cov-report=term-missing --cov-report=json:coverage.json --tb=short --junitxml=test-results.xml
+      - name: Upload coverage
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-service-coverage
+          path: ai-service/coverage.json
+          if-no-files-found: ignore
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-service-results
+          path: ai-service/test-results.xml
+          if-no-files-found: ignore
 
   frontend:
     name: Frontend (React Native)
@@ -64,10 +99,162 @@ jobs:
         working-directory: frontend
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Don't leave the token in .git/config, where code from the PR could read it.
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-      - run: npm ci --ignore-scripts
-      - run: npx jest --ci --coverage
+      - name: Install dependencies
+        id: install
+        run: npm ci --ignore-scripts
+      - name: Type check
+        run: npx tsc --noEmit
+      - name: Run tests
+        # Runs even if the type check failed, so the report shows both problems at once.
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: >
+          npx jest --ci --coverage
+          --coverageReporters=json-summary --coverageReporters=text-summary
+          --json --outputFile=jest-results.json
+      - name: Upload coverage
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-coverage
+          path: frontend/coverage/coverage-summary.json
+          if-no-files-found: ignore
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-results
+          path: frontend/jest-results.json
+          if-no-files-found: ignore
+
+  report:
+    # This is the one check to make required in branch protection: it fails
+    # whenever any test job failed or was cancelled.
+    name: Test report
+    needs: [backend, ai-service, frontend]
+    # Runs even when a test job fails, so failures and coverage still get reported.
+    if: always()
+    runs-on: ubuntu-latest
+    # Runs the report script from the PR, so it gets no write access.
+    # Posting the comment happens in the separate `comment` job below.
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Don't leave the token in .git/config, where code from the PR could read it.
+          persist-credentials: false
+
+      - name: Download results and coverage from this run
+        uses: actions/download-artifact@v4
+        with:
+          path: coverage-in
+
+      - name: Find the latest coverage on the base branch
+        id: base
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run_id=$(gh run list -R "$GITHUB_REPOSITORY" --workflow tests.yml \
+            --branch "${{ github.base_ref }}" --event push --status success --limit 1 \
+            --json databaseId --jq '.[0].databaseId // empty')
+          echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
+
+      - name: Download base branch coverage
+        if: steps.base.outputs.run_id != ''
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: coverage-summary
+          path: coverage-base
+          run-id: ${{ steps.base.outputs.run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Build the report
+        run: |
+          python3 .github/scripts/test_report.py \
+            --backend coverage-in/backend-coverage/jacoco.xml \
+            --frontend coverage-in/frontend-coverage/coverage-summary.json \
+            --ai coverage-in/ai-service-coverage/coverage.json \
+            --backend-tests coverage-in/backend-results \
+            --frontend-tests coverage-in/frontend-results/jest-results.json \
+            --ai-tests coverage-in/ai-service-results/test-results.xml \
+            --status-backend "${{ needs.backend.result }}" \
+            --status-frontend "${{ needs.frontend.result }}" \
+            --status-ai "${{ needs.ai-service.result }}" \
+            --run-url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
+            --base coverage-base/coverage-summary.json \
+            --base-name "${{ github.base_ref }}" \
+            --markdown coverage.md \
+            --json coverage-summary.json
+          cat coverage.md >> "$GITHUB_STEP_SUMMARY"
+
+      # Kept on main/dev pushes so later PRs can compare against it.
+      - name: Save coverage totals
+        if: ${{ !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-summary
+          path: coverage-summary.json
+
+      - name: Hand the report to the comment job
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: pr-report
+          path: coverage.md
+
+      # Last step: makes this check red when any test job failed, so branch
+      # protection can block the merge with a single required check.
+      - name: Fail if any test job failed
+        if: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+        run: |
+          echo "::error::Backend: ${{ needs.backend.result }}, AI service: ${{ needs.ai-service.result }}, Frontend: ${{ needs.frontend.result }}"
+          exit 1
+
+  comment:
+    # The only job with write access. It checks out no code and runs nothing from
+    # the PR: it just posts the Markdown the report job produced.
+    name: PR comment
+    needs: report
+    if: ${{ always() && github.event_name == 'pull_request' && needs.report.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Download the report
+        uses: actions/download-artifact@v4
+        with:
+          name: pr-report
+
+      - name: Post or update the PR comment
+        # PRs from forks get a read-only token; the report is still in the job summary.
+        continue-on-error: true
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const marker = '<!-- coverage-report -->';
+            const body = `${marker}\n${fs.readFileSync('coverage.md', 'utf8')}`;
+            const { owner, repo } = context.repo;
+            const issue_number = context.issue.number;
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              owner, repo, issue_number, per_page: 100,
+            });
+            const existing = comments.find(
+              (c) => c.user.type === 'Bot' && c.body.includes(marker),
+            );
+            if (existing) {
+              await github.rest.issues.updateComment({ owner, repo, comment_id: existing.id, body });
+            } else {
+              await github.rest.issues.createComment({ owner, repo, issue_number, body });
+            }

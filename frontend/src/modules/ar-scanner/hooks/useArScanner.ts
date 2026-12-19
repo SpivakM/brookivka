@@ -5,11 +5,8 @@ import {
     useCameraDevice,
     useCameraPermission,
 } from 'react-native-vision-camera';
-import { Landmark } from '../../landmarks/components/LandmarkCard';
-import {
-    matchLandmarkByPhoto,
-    RecognizedLandmark,
-} from '../api/recognitionApi';
+import { Landmark } from '../../landmarks/types/landmark.types';
+import { matchLandmarkByPhoto } from '../api/recognitionApi';
 import { useLanguage } from '../../../shared/context/LanguageContext';
 
 const LVIV_FALLBACK_COORDS = {
@@ -137,7 +134,7 @@ export function useArScanner(navigation?: any, isOverlayOpen?: boolean) {
 
                 if (!isCameraActive) return;
 
-                const rawResult: any = await matchLandmarkByPhoto({
+                const result = await matchLandmarkByPhoto({
                     photoUri: photo.path,
                     latitude: coordsRef.current.latitude,
                     longitude: coordsRef.current.longitude,
@@ -145,19 +142,16 @@ export function useArScanner(navigation?: any, isOverlayOpen?: boolean) {
                     lang: languageRef.current,
                 });
 
-                const resolvedLandmark: RecognizedLandmark | null =
-                    rawResult?.matchedLandmark ?? rawResult?.landmark ?? null;
-                const rawScore: number =
-                    rawResult?.bestMatch?.score ?? rawResult?.confidence ?? 0;
-                const pct = Math.round(rawScore * 100);
+                const resolvedLandmark = result?.matchedLandmark ?? null;
+                const pct = Math.round((result?.bestMatch?.score ?? 0) * 100);
 
                 if (
-                    (rawResult?.status === 'MATCHED' || rawResult?.status === 'UNCERTAIN') &&
+                    (result?.status === 'MATCHED' || result?.status === 'UNCERTAIN') &&
                     resolvedLandmark
                 ) {
                     missCountRef.current = 0;
-                    setLandmark(resolvedLandmark as Landmark);
-                    setConfidenceBadge(rawResult.status === 'MATCHED' ? `${pct}%` : `~${pct}%`);
+                    setLandmark(resolvedLandmark);
+                    setConfidenceBadge(result.status === 'MATCHED' ? `${pct}%` : `~${pct}%`);
                     setLiveFrameStatus(`Знайдено: ${resolvedLandmark.name} (${pct}%)`);
                     if (manual) {
                         onManualMatch?.();

@@ -55,7 +55,9 @@ def rerank_candidates(
     for cand in geo_candidates:
         vis_raw, view_id = visual_matches_by_landmark.get(cand.landmarkId, (0.0, ""))
         # Cosine similarity [-1, 1] -> [0, 1]
-        s_visual = max(0.0, min(1.0, (vis_raw + 1.0) / 2.0 if vis_raw < 0 else vis_raw))
+        # Cosine similarity of normalised embeddings: negative means "looks different", so it scores 0.
+        # (The old (vis+1)/2 mapping for negatives made -0.01 score 0.495, above +0.01.)
+        s_visual = max(0.0, min(1.0, vis_raw))
         if detection_fallback:
             s_visual *= 0.90  # невеликий штраф, якщо детектор не виділив чіткий об'єкт
 

@@ -125,12 +125,19 @@ it('marks UNCERTAIN results with "~"', async () => {
   expect(result.current.confidenceBadge).toBe('~70%');
 });
 
-it('also understands the legacy { landmark, confidence } response shape', async () => {
-  match.mockResolvedValue({ status: 'MATCHED', landmark: RATUSHA, confidence: 0.8 });
+it('shows 0% when the backend sends no bestMatch score', async () => {
+  match.mockResolvedValue({ status: 'MATCHED', matchedLandmark: RATUSHA, bestMatch: null });
   const { result } = await setup();
   await tick(600);
   expect(result.current.landmark).toEqual(RATUSHA);
-  expect(result.current.confidenceBadge).toBe('80%');
+  expect(result.current.confidenceBadge).toBe('0%');
+});
+
+it('ignores the old { landmark, confidence } shape the backend no longer sends', async () => {
+  match.mockResolvedValue({ status: 'MATCHED', landmark: RATUSHA, confidence: 0.8 });
+  const { result } = await setup();
+  await tick(600);
+  expect(result.current.landmark).toBeNull();
 });
 
 it('keeps the last landmark after one miss and clears it after two', async () => {

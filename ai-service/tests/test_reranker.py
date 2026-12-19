@@ -176,9 +176,9 @@ class TestRerank:
         _, _, scored = run([cand(1)], {1: (1.3, "v")})
         assert scored[0].visualScore == 1.0
 
-    def test_negative_cosine_is_mapped_into_unit_range(self):
+    def test_negative_cosine_scores_zero(self):
         _, _, scored = run([cand(1)], {1: (-0.5, "v")})
-        assert scored[0].visualScore == pytest.approx(0.25)
+        assert scored[0].visualScore == 0.0
 
     def test_output_fields_are_rounded_and_copied(self):
         _, _, scored = run(
@@ -192,15 +192,11 @@ class TestRerank:
         assert c.bearingDegrees == 45.68
         assert c.visualScore == 0.9123
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason=(
-            "Known issue: visual score is not monotonic around 0. A cosine of -0.01 is "
-            "mapped to 0.495 while +0.01 stays 0.01, so a slightly negative match can "
-            "outrank a slightly positive one. Remove this xfail once the mapping is fixed."
-        ),
-    )
     def test_visual_score_is_monotonic_in_cosine_similarity(self):
-        _, _, slightly_negative = run([cand(1)], {1: (-0.01, "v")})
-        _, _, slightly_positive = run([cand(1)], {1: (0.01, "v")})
-        assert slightly_positive[0].visualScore >= slightly_negative[0].visualScore
+        cosines = [-1.0, -0.5, -0.01, 0.0, 0.01, 0.3, 0.62, 0.99, 1.0]
+        scores = [run([cand(1)], {1: (c, "v")})[2][0].visualScore for c in cosines]
+        assert scores == sorted(scores)
+
+    def test_negative_visual_match_never_outranks_a_positive_one(self):
+        _, best, scored = run([cand(1), cand(2)], {1: (-0.01, "neg"), 2: (0.01, "pos")})
+        assert scored[0].landmarkId == 2
