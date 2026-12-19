@@ -142,10 +142,11 @@ jobs:
     # Runs even when a test job fails, so failures and coverage still get reported.
     if: always()
     runs-on: ubuntu-latest
+    # Runs the report script from the PR, so it gets no write access.
+    # Posting the comment happens in the separate `comment` job below.
     permissions:
       contents: read
       actions: read
-      pull-requests: write
     steps:
       - uses: actions/checkout@v4
         with:
@@ -205,8 +206,37 @@ jobs:
           name: coverage-summary
           path: coverage-summary.json
 
-      - name: Post or update the PR comment
+      - name: Hand the report to the comment job
         if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: pr-report
+          path: coverage.md
+
+      # Last step: makes this check red when any test job failed, so branch
+      # protection can block the merge with a single required check.
+      - name: Fail if any test job failed
+        if: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+        run: |
+          echo "::error::Backend: ${{ needs.backend.result }}, AI service: ${{ needs.ai-service.result }}, Frontend: ${{ needs.frontend.result }}"
+          exit 1
+
+  comment:
+    # The only job with write access. It checks out no code and runs nothing from
+    # the PR: it just posts the Markdown the report job produced.
+    name: PR comment
+    needs: report
+    if: ${{ always() && github.event_name == 'pull_request' && needs.report.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Download the report
+        uses: actions/download-artifact@v4
+        with:
+          name: pr-report
+
+      - name: Post or update the PR comment
         # PRs from forks get a read-only token; the report is still in the job summary.
         continue-on-error: true
         uses: actions/github-script@v7
@@ -228,11 +258,3 @@ jobs:
             } else {
               await github.rest.issues.createComment({ owner, repo, issue_number, body });
             }
-
-      # Last step: makes this check red when any test job failed, so branch
-      # protection can block the merge with a single required check.
-      - name: Fail if any test job failed
-        if: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
-        run: |
-          echo "::error::Backend: ${{ needs.backend.result }}, AI service: ${{ needs.ai-service.result }}, Frontend: ${{ needs.frontend.result }}"
-          exit 1

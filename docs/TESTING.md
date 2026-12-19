@@ -71,6 +71,9 @@ How it works (`.github/workflows/tests.yml`, job `report`, shown as **Test repor
   check fails, so one push shows both problems.
 - Pushes to `main` and `dev` with green tests save the coverage totals as the `coverage-summary`
   artifact; PRs compare against the latest one from their base branch.
+- The report job only has read access. A separate **PR comment** job, the only one allowed to
+  write, posts the finished Markdown; it checks out no code, so nothing from a PR runs with write
+  access.
 - **Test report fails when any test job failed or was cancelled.** It is the single required
   check in the branch rules for `dev` and `main`, so a PR with failing tests can't be merged.
 
