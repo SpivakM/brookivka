@@ -45,6 +45,8 @@ export const HeaderWithFilter: React.FC<HeaderWithFilterProps> = ({
           style={styles.filterButton}
           activeOpacity={0.85}
           onPress={onFilterPress}
+          accessibilityRole="button"
+          accessibilityLabel={t.search.filters}
         >
           <View style={styles.filterLines}>
             <View style={[styles.fLine, { width: 14 }]} />

@@ -1,5 +1,6 @@
 import { API_BASE_URL } from '../../../shared/config/env';
 
+/** Mirrors backend `LandmarkResponseDto` (field `matchedLandmark`). */
 export interface RecognizedLandmark {
     id: number;
     name: string;
@@ -8,26 +9,41 @@ export interface RecognizedLandmark {
     architectureStyle?: string | null;
     buildYear?: number | null;
     photoUrl?: string | null;
+    photoUrls?: string[];
     category?: string | null;
     latitude: number;
     longitude: number;
+    objectType?: string | null;
+    distanceMeters?: number | null;
+    bearingDegrees?: number | null;
+    visibilityRadiusMeters?: number | null;
 }
 
+/** Mirrors backend `AiScoredCandidateDto`: one scored nearby landmark. */
 export interface RecognitionCandidate {
     landmarkId: number;
+    name: string;
+    /** Final weighted score, 0..1. */
+    score: number;
     visualScore: number;
     geoScore: number;
-    headingScore: number;
-    finalScore: number;
+    headingScore: number | null;
     distanceMeters: number;
+    bearingDegrees: number | null;
+    objectType: string;
+    matchedViewId: string | null;
 }
 
+export type RecognitionStatus = 'MATCHED' | 'UNCERTAIN' | 'NOT_FOUND';
+
+/** Mirrors backend `RecognitionMatchResponseDto` returned by POST /api/recognition/match. */
 export interface RecognitionMatchResponse {
-    status: 'MATCHED' | 'UNCERTAIN' | 'NOT_FOUND';
-    confidence: number;
-    landmark: RecognizedLandmark | null;
-    bestMatch?: { score?: number };
+    status: RecognitionStatus;
+    requestId: string;
+    matchedLandmark: RecognizedLandmark | null;
+    bestMatch: RecognitionCandidate | null;
     candidates: RecognitionCandidate[];
+    detectionFallback: boolean;
     modelVersion: string;
     processingMs: number;
 }

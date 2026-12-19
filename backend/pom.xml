@@ -133,6 +133,13 @@
                 <groupId>org.jacoco</groupId>
                 <artifactId>jacoco-maven-plugin</artifactId>
                 <version>0.8.12</version>
+                <configuration>
+                    <excludes>
+                        <!-- Entry point and startup seed data, not logic: never run by tests. -->
+                        <exclude>org/example/Main.class</exclude>
+                        <exclude>org/example/config/DataInitializer*</exclude>
+                    </excludes>
+                </configuration>
                 <executions>
                     <execution>
                         <goals>
@@ -142,6 +149,14 @@
                     <execution>
                         <id>report</id>
                         <phase>test</phase>
+                        <goals>
+                            <goal>report</goal>
+                        </goals>
+                    </execution>
+                    <!-- Re-generate after failsafe so the report also counts the PostGIS integration tests. -->
+                    <execution>
+                        <id>report-with-integration-tests</id>
+                        <phase>verify</phase>
                         <goals>
                             <goal>report</goal>
                         </goals>

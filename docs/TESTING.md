@@ -43,11 +43,38 @@ in `jest/setup.js`. Tests use `@testing-library/react-native`.
 - Pure logic: auth validation, landmark filters/sorting, route presets and walk estimates.
 - State: `AuthContext`, `ThemeContext`, `RoutesContext`, `AlertContext`.
 - Hooks: `useSavedRoutes`, `useWalkingRoute`, `useArScanner` (timers, misses, focus/background).
-- Screens: Login and Landmarks flows, plus an `App` smoke render.
+- Screens: Login, Register + profile (edit, logout, delete), Landmarks, Map (markers, routes,
+  search, filters, saved routes), AI guide chat and Settings, plus an `App` smoke render.
+  `__tests__/helpers/renderScreen.tsx` renders a screen inside all app providers, optionally
+  logged in or in English.
 
-## Known issues pinned by tests
+## Test report on pull requests
 
-- `ai-service` reranker: a cosine similarity just below 0 scores higher than one just above 0
-  (`test_visual_score_is_monotonic_in_cosine_similarity`, marked `xfail(strict=True)`; remove the
-  marker when the mapping is fixed).
-- `POST /api/auth/google` returns 500 for a malformed token; 401 would be more accurate.
+Every pull request gets a **Tests and coverage** comment from CI, updated on each push. It shows:
+
+- for each part (backend, mobile app, AI service): how many tests passed, failed or were skipped;
+- **Failed tests**: each failing test with its error message and the relevant stack lines,
+  folded so the comment stays short (up to 15 per part; the rest are in the run log);
+- lines and branches covered, the change against the base branch (`dev` or `main`), and a
+  breakdown by package, module or file, lowest first.
+
+The same report appears in the run's job summary on the Actions tab.
+
+How it works (`.github/workflows/tests.yml`, job `report`, shown as **Test report**):
+
+- Each test job uploads its test results and coverage, even when tests fail:
+  Surefire/Failsafe XML and JaCoCo (backend), Jest `--json` results and `coverage-summary.json`
+  (frontend), pytest `--junitxml` and coverage.py JSON (AI service).
+- `.github/scripts/test_report.py` turns them into one Markdown report. A job that failed before
+  its tests ran (install, compile or type-check error) is shown as failed with a link to the log.
+- The frontend type check and the Jest run are separate steps; Jest still runs when the type
+  check fails, so one push shows both problems.
+- Pushes to `main` and `dev` with green tests save the coverage totals as the `coverage-summary`
+  artifact; PRs compare against the latest one from their base branch.
+- **Test report fails when any test job failed or was cancelled.** It is the single required
+  check in the branch rules for `dev` and `main`, so a PR with failing tests can't be merged.
+
+Locally: `mvn verify` writes `backend/target/site/jacoco/index.html`; `npx jest --coverage` writes
+`frontend/coverage/`; `pytest --cov=app --cov-branch` prints the AI service table.
+`backend/lombok.config` marks Lombok-generated code as generated, so JaCoCo counts only code
+people wrote.
