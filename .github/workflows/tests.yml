@@ -7,6 +7,11 @@ on:
     branches: [main, dev]
   workflow_dispatch:
 
+# Test jobs run code from the PR, so they get a read-only token. Only the report
+# job asks for more (to post the PR comment), see below.
+permissions:
+  contents: read
+
 concurrency:
   group: tests-${{ github.ref }}
   cancel-in-progress: true
@@ -20,6 +25,9 @@ jobs:
         working-directory: backend
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Don't leave the token in .git/config, where code from the PR could read it.
+          persist-credentials: false
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -57,6 +65,9 @@ jobs:
         working-directory: ai-service
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Don't leave the token in .git/config, where code from the PR could read it.
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
@@ -88,6 +99,9 @@ jobs:
         working-directory: frontend
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Don't leave the token in .git/config, where code from the PR could read it.
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -134,6 +148,9 @@ jobs:
       pull-requests: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Don't leave the token in .git/config, where code from the PR could read it.
+          persist-credentials: false
 
       - name: Download results and coverage from this run
         uses: actions/download-artifact@v4
