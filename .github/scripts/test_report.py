@@ -200,7 +200,9 @@ def read_jest_results(path: Path) -> dict | None:
                 "message": _clean("\n".join(case.get("failureMessages", []))),
             })
         if suite.get("status") == "failed" and not failed_cases:
-            # The file itself could not run (syntax/import error).
+            # The file itself could not run (syntax/import error). Jest doesn't count it
+            # as a test, so count it here as one failed test to keep the totals consistent.
+            res["total"] += 1
             res["failed"] += 1
             res["failures"].append({
                 "name": "test file failed to run",
@@ -243,7 +245,7 @@ def tests_cell(job_status: str, tests: dict | None, run_url: str) -> str:
         if job_status == "failure":
             return f"❌ failed before tests ran ([log]({run_url}))" if run_url else "❌ failed before tests ran"
         return "–"
-    passed = tests["total"] - tests["failed"] - tests["skipped"]
+    passed = max(0, tests["total"] - tests["failed"] - tests["skipped"])
     skipped = f", {tests['skipped']} skipped" if tests["skipped"] else ""
     if tests["failed"]:
         return f"❌ {tests['failed']} failed, {passed} passed{skipped}"
@@ -256,12 +258,19 @@ def tests_cell(job_status: str, tests: dict | None, run_url: str) -> str:
 def build_markdown(coverage: dict, tests: dict, status: dict, base: dict | None,
                    base_name: str | None, run_url: str) -> str:
     failed_parts = [label for key, label in PARTS if status.get(key) == "failure"]
+    cancelled_parts = [label for key, label in PARTS if status.get(key) == "cancelled"]
     total_failed = sum((tests.get(k) or {}).get("failed", 0) for k, _ in PARTS)
 
     lines = ["## Tests and coverage", ""]
-    if failed_parts:
-        what = f"{total_failed} test{'s' if total_failed != 1 else ''} failed" if total_failed else "A test job failed"
-        lines.append(f"**{what} ({', '.join(failed_parts)}).** This PR can't be merged until the checks pass.")
+    if failed_parts or cancelled_parts:
+        problems = []
+        if failed_parts:
+            what = f"{total_failed} test{'s' if total_failed != 1 else ''} failed" if total_failed else "A test job failed"
+            problems.append(f"{what} ({', '.join(failed_parts)})")
+        if cancelled_parts:
+            problems.append(f"cancelled before finishing: {', '.join(cancelled_parts)}")
+        sentence = "; ".join(problems)
+        lines.append(f"**{sentence[0].upper() + sentence[1:]}.** This PR can't be merged until the checks pass.")
     else:
         lines.append("**All tests passed.**")
     lines.append("")
