@@ -115,8 +115,8 @@ class GroqGuideServiceTest {
 
         groq.expect(requestTo(URL))
                 .andExpect(jsonPath("$.messages[0].content", allOf(
-                        containsString("«Маршрут №1» (1.2 км, 15 хв, точки: Ратуша -> Опера)"),
-                        containsString("«Порожній» (1.2 км, 15 хв)"))))
+                        containsString("\"Маршрут №1\" (1.2 км, 15 хв, точки: Ратуша -> Опера)"),
+                        containsString("\"Порожній\" (1.2 км, 15 хв)"))))
                 .andRespond(withSuccess(OK_BODY, MediaType.APPLICATION_JSON));
 
         service.askGuide(request("Ратуша", "c", "Які в мене маршрути?"), "Bearer tok");
@@ -151,6 +151,87 @@ class GroqGuideServiceTest {
         }
         verify(savedRouteRepository, never()).findAllByUserIdOrderByCreatedAtDesc(anyLong());
     }
+
+    // ------------------------------------------------------------------ English
+
+    private static AiChatRequestDto english(String landmark, String context, String message) {
+        AiChatRequestDto dto = request(landmark, context, message);
+        dto.setLanguage("en");
+        return dto;
+    }
+
+    @Test
+    void englishRequestUsesEnglishPrompt() {
+        groq.expect(requestTo(URL))
+                .andExpect(jsonPath("$.messages[0].content", allOf(
+                        containsString("tell the tourist about the current landmark in English"),
+                        containsString("Current landmark: City Hall"),
+                        containsString("Base description from database: Tower 65 m"),
+                        containsString("App recommended routes: no data"),
+                        containsString("User's saved routes: user is not authorized"))))
+                .andRespond(withSuccess(OK_BODY, MediaType.APPLICATION_JSON));
+
+        service.askGuide(english("City Hall", "Tower 65 m", "How tall?"), null);
+        groq.verify();
+    }
+
+    @Test
+    void englishPromptUsesEnglishPlaceholderAndRouteLabels() {
+        User u = user(5L, "U", "u@example.com", "h", "tok");
+        when(userRepository.findByAuthToken("tok")).thenReturn(Optional.of(u));
+        when(savedRouteRepository.findAllByUserIdOrderByCreatedAtDesc(5L)).thenReturn(List.of(
+                savedRoute(u, "r1", "Route 1", "[{\"name\":\"City Hall\"},{\"name\":\"Opera\"}]")));
+
+        groq.expect(requestTo(URL))
+                .andExpect(jsonPath("$.messages[0].content", allOf(
+                        containsString("details pending"),
+                        containsString("\"Route 1\" (1.2 км, 15 хв, stops: City Hall -> Opera)"))))
+                .andRespond(withSuccess(OK_BODY, MediaType.APPLICATION_JSON));
+
+        service.askGuide(english("Opera", null, "My routes?"), "Bearer tok");
+        groq.verify();
+    }
+
+    @Test
+    void englishUserWithoutRoutes() {
+        User u = user(5L, "U", "u@example.com", "h", "tok");
+        when(userRepository.findByAuthToken("tok")).thenReturn(Optional.of(u));
+        when(savedRouteRepository.findAllByUserIdOrderByCreatedAtDesc(5L)).thenReturn(List.of());
+
+        groq.expect(requestTo(URL))
+                .andExpect(jsonPath("$.messages[0].content", containsString("user has no saved routes yet")))
+                .andRespond(withSuccess(OK_BODY, MediaType.APPLICATION_JSON));
+
+        service.askGuide(english("Opera", "c", "?"), "Bearer tok");
+        groq.verify();
+    }
+
+    @Test
+    void englishFallbacksAreInEnglish() {
+        groq.expect(requestTo(URL)).andRespond(withServerError());
+        assertThat(service.askGuide(english("Opera", "c", "?"), null))
+                .isEqualTo("The guide is thinking for a moment. Please try again shortly!");
+
+        groq.reset();
+        groq.expect(requestTo(URL))
+                .andRespond(withSuccess("{\"choices\":[{\"message\":{}}]}", MediaType.APPLICATION_JSON));
+        assertThat(service.askGuide(english("Opera", "c", "?"), null))
+                .isEqualTo("Sorry, I could not generate a response.");
+    }
+
+    @Test
+    void unknownLanguageUsesUkrainianPrompt() {
+        AiChatRequestDto dto = request("Ратуша", "c", "?");
+        dto.setLanguage("de");
+        groq.expect(requestTo(URL))
+                .andExpect(jsonPath("$.messages[0].content", containsString("розповідати туристу українською мовою")))
+                .andRespond(withSuccess(OK_BODY, MediaType.APPLICATION_JSON));
+
+        service.askGuide(dto, null);
+        groq.verify();
+    }
+
+    // ------------------------------------------------------------------ configuration & errors
 
     @Test
     void missingApiKeyFailsFast() {

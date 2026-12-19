@@ -3,6 +3,7 @@ package org.example.service;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
 import org.example.dto.RecognitionMatchResponseDto;
+import org.example.entity.Landmark;
 import org.example.repository.LandmarkRepository;
 import org.example.repository.LandmarkRepository.NearbyLandmarkProjection;
 import org.junit.jupiter.api.AfterEach;
@@ -119,17 +120,17 @@ class RecognitionServiceTest {
     @Test
     void emptyImageIs400() {
         MockMultipartFile empty = new MockMultipartFile("image", new byte[0]);
-        assertThatThrownBy(() -> service.recognizeLandmark(empty, LAT, LNG, null, null, null))
+        assertThatThrownBy(() -> service.recognizeLandmark(empty, LAT, LNG, null, null, null, "uk"))
                 .isInstanceOf(ResponseStatusException.class)
                 .satisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
-        assertThatThrownBy(() -> service.recognizeLandmark(null, LAT, LNG, null, null, null))
+        assertThatThrownBy(() -> service.recognizeLandmark(null, LAT, LNG, null, null, null, "uk"))
                 .isInstanceOf(ResponseStatusException.class);
     }
 
     @ParameterizedTest
     @CsvSource({"90.1, 24", "-90.1, 24", "49, 180.1", "49, -180.1"})
     void invalidCoordinatesAre400(double lat, double lng) {
-        assertThatThrownBy(() -> service.recognizeLandmark(image, lat, lng, null, null, null))
+        assertThatThrownBy(() -> service.recognizeLandmark(image, lat, lng, null, null, null, "uk"))
                 .isInstanceOf(ResponseStatusException.class)
                 .satisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
         verify(landmarkRepository, never()).findNearbyLandmarks(anyDouble(), anyDouble(), anyDouble());
@@ -141,7 +142,7 @@ class RecognitionServiceTest {
     void noNearbyLandmarksShortCircuitsWithoutCallingAi() {
         when(landmarkRepository.findNearbyLandmarks(anyDouble(), anyDouble(), anyDouble())).thenReturn(List.of());
 
-        RecognitionMatchResponseDto result = service.recognizeLandmark(image, LAT, LNG, null, null, null);
+        RecognitionMatchResponseDto result = service.recognizeLandmark(image, LAT, LNG, null, null, null, "uk");
 
         assertThat(result.getStatus()).isEqualTo("NOT_FOUND");
         assertThat(result.getRequestId()).isNotBlank();
@@ -154,7 +155,7 @@ class RecognitionServiceTest {
     @CsvSource({",150", "-5,150", "0,150", "30,180", "100,250", "500,250"})
     void searchRadiusGrowsWithGpsAccuracyUpTo100m(Double accuracy, double expectedRadius) {
         when(landmarkRepository.findNearbyLandmarks(anyDouble(), anyDouble(), anyDouble())).thenReturn(List.of());
-        service.recognizeLandmark(image, LAT, LNG, accuracy, null, null);
+        service.recognizeLandmark(image, LAT, LNG, accuracy, null, null, "uk");
         verify(landmarkRepository).findNearbyLandmarks(eq(LAT), eq(LNG), eq(expectedRadius));
     }
 
@@ -167,7 +168,7 @@ class RecognitionServiceTest {
         when(landmarkRepository.findById(1L)).thenReturn(Optional.of(
                 landmark(1L, "Львівська Ратуша", LNG, LAT, "https://cdn/1/a.jpg")));
 
-        RecognitionMatchResponseDto result = service.recognizeLandmark(image, LAT, LNG, 10.0, 45.0, 5.0);
+        RecognitionMatchResponseDto result = service.recognizeLandmark(image, LAT, LNG, 10.0, 45.0, 5.0, "uk");
 
         assertThat(result.getStatus()).isEqualTo("MATCHED");
         assertThat(result.getRequestId()).isEqualTo("ai-req-1");
@@ -189,7 +190,7 @@ class RecognitionServiceTest {
         aiResponse = aiMatch("UNCERTAIN", 1L);
         when(landmarkRepository.findById(1L)).thenReturn(Optional.of(landmark(1L, "Ратуша", LNG, LAT)));
 
-        RecognitionMatchResponseDto result = service.recognizeLandmark(image, LAT, LNG, null, null, null);
+        RecognitionMatchResponseDto result = service.recognizeLandmark(image, LAT, LNG, null, null, null, "uk");
 
         assertThat(result.getStatus()).isEqualTo("UNCERTAIN");
         assertThat(result.getMatchedLandmark()).isNotNull();
@@ -201,7 +202,7 @@ class RecognitionServiceTest {
         givenNearby(nearby(1, "Ратуша", "BUILDING", 33.3, null));
         aiResponse = aiMatch("NOT_FOUND", null);
 
-        RecognitionMatchResponseDto result = service.recognizeLandmark(image, LAT, LNG, null, null, null);
+        RecognitionMatchResponseDto result = service.recognizeLandmark(image, LAT, LNG, null, null, null, "uk");
 
         assertThat(result.getStatus()).isEqualTo("NOT_FOUND");
         assertThat(result.getMatchedLandmark()).isNull();
@@ -215,7 +216,7 @@ class RecognitionServiceTest {
         aiResponse = aiMatch("MATCHED", 99L);
         when(landmarkRepository.findById(99L)).thenReturn(Optional.empty());
 
-        RecognitionMatchResponseDto result = service.recognizeLandmark(image, LAT, LNG, null, null, null);
+        RecognitionMatchResponseDto result = service.recognizeLandmark(image, LAT, LNG, null, null, null, "uk");
         assertThat(result.getStatus()).isEqualTo("MATCHED");
         assertThat(result.getMatchedLandmark()).isNull();
     }
@@ -228,7 +229,7 @@ class RecognitionServiceTest {
         );
         aiResponse = aiMatch("NOT_FOUND", null);
 
-        service.recognizeLandmark(image, LAT, LNG, 12.0, 87.5, 10.0);
+        service.recognizeLandmark(image, LAT, LNG, 12.0, 87.5, 10.0, "uk");
 
         String body = lastAiRequestBody.get();
         assertThat(body).contains("name=\"image\"", "filename=\"frame.jpg\"");
@@ -248,7 +249,7 @@ class RecognitionServiceTest {
         givenNearby(nearby(1, "Ратуша", "BUILDING", 33.3, null));
         aiResponse = aiMatch("NOT_FOUND", null);
 
-        service.recognizeLandmark(image, LAT, LNG, null, null, null);
+        service.recognizeLandmark(image, LAT, LNG, null, null, null, "uk");
 
         assertThat(lastAiRequestBody.get())
                 .doesNotContain("name=\"gpsAccuracyMeters\"")
@@ -257,12 +258,57 @@ class RecognitionServiceTest {
     }
 
     @Test
+    void englishRequestUsesEnglishLandmarkTexts() {
+        givenNearby(nearby(1, "Ратуша", "BUILDING", 33.3, null));
+        aiResponse = aiMatch("MATCHED", 1L);
+        Landmark l = landmark(1L, "Львівська Ратуша", LNG, LAT);
+        l.setNameEn("Lviv City Hall");
+        l.setDescriptionEn("City hall on Market Square");
+        l.setCategoryEn("Architecture");
+        when(landmarkRepository.findById(1L)).thenReturn(Optional.of(l));
+
+        RecognitionMatchResponseDto result = service.recognizeLandmark(image, LAT, LNG, null, null, null, "en");
+
+        assertThat(result.getMatchedLandmark().getName()).isEqualTo("Lviv City Hall");
+        assertThat(result.getMatchedLandmark().getDescription()).isEqualTo("City hall on Market Square");
+        assertThat(result.getMatchedLandmark().getCategory()).isEqualTo("Architecture");
+    }
+
+    @Test
+    void englishFallsBackToUkrainianWhenTranslationIsMissing() {
+        givenNearby(nearby(1, "Ратуша", "BUILDING", 33.3, null));
+        aiResponse = aiMatch("MATCHED", 1L);
+        Landmark l = landmark(1L, "Львівська Ратуша", LNG, LAT);
+        l.setNameEn("  ");
+        when(landmarkRepository.findById(1L)).thenReturn(Optional.of(l));
+
+        RecognitionMatchResponseDto result = service.recognizeLandmark(image, LAT, LNG, null, null, null, "EN");
+
+        assertThat(result.getMatchedLandmark().getName()).isEqualTo("Львівська Ратуша");
+        assertThat(result.getMatchedLandmark().getDescription()).isEqualTo("Опис Львівська Ратуша");
+    }
+
+    @Test
+    void ukrainianOrUnknownLanguageIgnoresEnglishTexts() {
+        givenNearby(nearby(1, "Ратуша", "BUILDING", 33.3, null));
+        aiResponse = aiMatch("MATCHED", 1L);
+        Landmark l = landmark(1L, "Львівська Ратуша", LNG, LAT);
+        l.setNameEn("Lviv City Hall");
+        when(landmarkRepository.findById(1L)).thenReturn(Optional.of(l));
+
+        for (String lang : new String[]{"uk", "de", null}) {
+            RecognitionMatchResponseDto result = service.recognizeLandmark(image, LAT, LNG, null, null, null, lang);
+            assertThat(result.getMatchedLandmark().getName()).as("lang=%s", lang).isEqualTo("Львівська Ратуша");
+        }
+    }
+
+    @Test
     void aiServerErrorBecomes502() {
         givenNearby(nearby(1, "Ратуша", "BUILDING", 33.3, null));
         aiStatus = 500;
         aiResponse = "{\"detail\":\"boom\"}";
 
-        assertThatThrownBy(() -> service.recognizeLandmark(image, LAT, LNG, null, null, null))
+        assertThatThrownBy(() -> service.recognizeLandmark(image, LAT, LNG, null, null, null, "uk"))
                 .isInstanceOf(ResponseStatusException.class)
                 .satisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode()).isEqualTo(HttpStatus.BAD_GATEWAY));
     }
@@ -272,7 +318,7 @@ class RecognitionServiceTest {
         givenNearby(nearby(1, "Ратуша", "BUILDING", 33.3, null));
         aiServer.stop(0);
 
-        assertThatThrownBy(() -> service.recognizeLandmark(image, LAT, LNG, null, null, null))
+        assertThatThrownBy(() -> service.recognizeLandmark(image, LAT, LNG, null, null, null, "uk"))
                 .isInstanceOf(ResponseStatusException.class)
                 .satisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode()).isEqualTo(HttpStatus.BAD_GATEWAY));
     }

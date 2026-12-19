@@ -104,6 +104,48 @@ class LandmarkControllerTest {
     }
 
     @Test
+    void allLandmarksInEnglishUseTranslationsWithUkrainianFallback() throws Exception {
+        Landmark translated = landmark(1L, "Ратуша", 24.0316, 49.8418);
+        translated.setNameEn("City Hall");
+        translated.setDescriptionEn("On Market Square");
+        translated.setArchitectureStyleEn("Baroque");
+        translated.setCategoryEn("Architecture");
+        Landmark untranslated = landmark(2L, "Опера", 24.0263, 49.8440);
+        untranslated.setNameEn(" ");
+        when(landmarkRepository.findAll()).thenReturn(List.of(translated, untranslated));
+
+        mvc.perform(get("/api/landmarks").param("lang", "en"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].name").value("City Hall"))
+                .andExpect(jsonPath("$[0].description").value("On Market Square"))
+                .andExpect(jsonPath("$[0].architectureStyle").value("Baroque"))
+                .andExpect(jsonPath("$[0].category").value("Architecture"))
+                .andExpect(jsonPath("$[0].fullDescription").value("Повний опис Ратуша"))
+                .andExpect(jsonPath("$[1].name").value("Опера"));
+
+        mvc.perform(get("/api/landmarks"))
+                .andExpect(jsonPath("$[0].name").value("Ратуша"));
+    }
+
+    @Test
+    void nearbyInEnglishPicksEnglishProjectionFields() throws Exception {
+        NearbyLandmarkProjection p = projection(1L, "Ратуша", "BUILDING", null);
+        when(p.getNameEn()).thenReturn("City Hall");
+        when(p.getCategoryEn()).thenReturn("Architecture");
+        List<NearbyLandmarkProjection> rows = List.of(p);
+        when(landmarkRepository.findNearbyLandmarks(49.84, 24.03, 500.0)).thenReturn(rows);
+
+        mvc.perform(get("/api/landmarks/nearby").param("lat", "49.84").param("lng", "24.03").param("lang", "en"))
+                .andExpect(jsonPath("$[0].name").value("City Hall"))
+                .andExpect(jsonPath("$[0].category").value("Architecture"))
+                .andExpect(jsonPath("$[0].description").value("desc"));
+
+        mvc.perform(get("/api/landmarks/nearby").param("lat", "49.84").param("lng", "24.03").param("lang", "uk"))
+                .andExpect(jsonPath("$[0].name").value("Ратуша"))
+                .andExpect(jsonPath("$[0].category").value("Архітектура"));
+    }
+
+    @Test
     void nearbyPassesCustomRadius() throws Exception {
         mvc.perform(get("/api/landmarks/nearby").param("lat", "1").param("lng", "2").param("radius", "50000"))
                 .andExpect(status().isOk());

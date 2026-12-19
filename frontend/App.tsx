@@ -7,6 +7,7 @@ import { AnimatedSplashScreen } from './src/shared/components/feedback/AnimatedS
 import { AuthProvider } from './src/shared/context/AuthContext';
 import { AlertProvider } from './src/shared/context/AlertContext';
 import { RoutesProvider } from './src/shared/context/RoutesContext';
+import { LanguageProvider } from './src/shared/context/LanguageContext';
 
 export default function App() {
   const [isSplashVisible, setIsSplashVisible] = useState(true);
@@ -14,23 +15,25 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <AuthProvider>
-        <ThemeProvider>
-          <AlertProvider>
-            <RoutesProvider>
-              <View style={styles.root}>
-                <NavigationContainer>
-                  <AppNavigator />
-                </NavigationContainer>
+        <LanguageProvider>
+          <ThemeProvider>
+            <AlertProvider>
+              <RoutesProvider>
+                <View style={styles.root}>
+                  <NavigationContainer>
+                    <AppNavigator />
+                  </NavigationContainer>
 
-                {isSplashVisible && (
-                  <AnimatedSplashScreen
-                    onAnimationFinish={() => setIsSplashVisible(false)}
-                  />
-                )}
-              </View>
-            </RoutesProvider>
-          </AlertProvider>
-        </ThemeProvider>
+                  {isSplashVisible && (
+                    <AnimatedSplashScreen
+                      onAnimationFinish={() => setIsSplashVisible(false)}
+                    />
+                  )}
+                </View>
+              </RoutesProvider>
+            </AlertProvider>
+          </ThemeProvider>
+        </LanguageProvider>
       </AuthProvider>
     </SafeAreaProvider>
   );

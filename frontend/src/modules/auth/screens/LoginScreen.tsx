@@ -15,6 +15,7 @@ import { COLORS } from '../../../shared/constants/theme';
 import { useTheme } from '../../../shared/context/ThemeContext';
 import { useAuth } from '../../../shared/context/AuthContext';
 import { useAlert } from '../../../shared/context/AlertContext';
+import { useLanguage } from '../../../shared/context/LanguageContext';
 import { validateEmail } from '../utils/authValidation';
 import { AuthHeader } from '../components/AuthHeader';
 import { AuthInput } from '../components/AuthInput';
@@ -22,10 +23,11 @@ import { GoogleButton } from '../components/GoogleButton';
 
 export const LoginScreen: React.FC = () => {
   const insets = useSafeAreaInsets();
-  const navigation = useNavigation();
+  const navigation = useNavigation<any>();
   const { colors } = useTheme();
   const { login, loginWithGoogle, isLoading } = useAuth();
   const { showAlert } = useAlert();
+  const { t } = useLanguage();
   const scrollRef = useRef<any>(null);
 
   const [email, setEmail] = useState('');
@@ -38,7 +40,7 @@ export const LoginScreen: React.FC = () => {
       return;
     }
     if (!password.trim()) {
-      showAlert('error', 'Не введено пароль', 'Введіть пароль від вашого акаунта.');
+      showAlert('error', t.auth.errors.emptyPasswordTitle, t.auth.errors.emptyPasswordBody);
       return;
     }
 
@@ -46,7 +48,7 @@ export const LoginScreen: React.FC = () => {
       await login(email, password);
       navigation.navigate('Entry');
     } catch (err: any) {
-      showAlert('error', 'Помилка входу', err.message || 'Не вдалося увійти в акаунт.');
+      showAlert('error', t.auth.errors.loginFailedTitle, err.message || t.auth.errors.loginFailedBody);
     }
   };
 
@@ -56,7 +58,7 @@ export const LoginScreen: React.FC = () => {
       navigation.navigate('Entry');
     } catch (err: any) {
       if (err.code !== 'SIGN_IN_CANCELLED') {
-        showAlert('error', 'Помилка Google Auth', err.message || 'Не вдалося увійти через Google.');
+        showAlert('error', t.auth.errors.googleFailedTitle, err.message || t.auth.errors.googleFailedBody);
       }
     }
   };
@@ -77,7 +79,7 @@ export const LoginScreen: React.FC = () => {
         <View style={styles.welcomeBlock}>
           <Text style={[styles.brandTitle, { color: colors.accentGold }]}>BROOKIVKA</Text>
           <Text style={[styles.welcomeSubtitle, { color: colors.textSecondary }]}>
-            Увійдіть, щоб зберігати улюблені маршрути та історію AR-сканувань
+            {t.auth.loginSubtitle}
           </Text>
         </View>
 
@@ -88,7 +90,7 @@ export const LoginScreen: React.FC = () => {
           ]}
         >
           <AuthInput
-            label="Електронна пошта"
+            label={t.auth.email}
             placeholder="name@example.com"
             value={email}
             onChangeText={setEmail}
@@ -98,7 +100,7 @@ export const LoginScreen: React.FC = () => {
           />
 
           <AuthInput
-            label="Пароль"
+            label={t.auth.password}
             placeholder="••••••••"
             value={password}
             onChangeText={setPassword}
@@ -112,15 +114,11 @@ export const LoginScreen: React.FC = () => {
 
           <TouchableOpacity
             style={styles.forgotBtn}
-            onPress={() =>
-              showAlert(
-                'success',
-                'Відновлення пароля',
-                'Введіть вашу пошту, і ми надішлемо інструкцію для скидання пароля.'
-              )
-            }
+            onPress={() => showAlert('success', t.auth.forgotTitle, t.auth.forgotBody)}
           >
-            <Text style={[styles.forgotText, { color: colors.accentGold }]}>Забули пароль?</Text>
+            <Text style={[styles.forgotText, { color: colors.accentGold }]}>
+              {t.auth.forgotPassword}
+            </Text>
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -132,7 +130,7 @@ export const LoginScreen: React.FC = () => {
             {isLoading ? (
               <ActivityIndicator color={COLORS.white} />
             ) : (
-              <Text style={styles.submitButtonText}>Увійти в акаунт</Text>
+              <Text style={styles.submitButtonText}>{t.auth.loginButton}</Text>
             )}
           </TouchableOpacity>
         </View>
@@ -140,13 +138,13 @@ export const LoginScreen: React.FC = () => {
         <View style={styles.dividerRow}>
           <View style={[styles.dividerLine, { backgroundColor: colors.borderSubtle }]} />
           <Text style={[styles.dividerText, { color: colors.textSecondary }]}>
-            або продовжити з
+            {t.auth.orContinueWith}
           </Text>
           <View style={[styles.dividerLine, { backgroundColor: colors.borderSubtle }]} />
         </View>
 
         <GoogleButton
-          label="Увійти через Google"
+          label={t.auth.googleLogin}
           onPress={handleGoogleLogin}
           disabled={isLoading}
         />

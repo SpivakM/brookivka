@@ -9,6 +9,7 @@ export interface SendGuideMessagePayload {
     context: string;
     userMessage: string;
     suggestedRoutesContext: string;
+    language?: string;
 }
 
 export interface SendGuideMessageResponse {

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   View,
   StyleSheet,
@@ -14,6 +14,7 @@ import { FooterNav } from '../../../shared/components/layout/FooterNav';
 import { COLORS } from '../../../shared/constants/theme';
 import { useTheme } from '../../../shared/context/ThemeContext';
 import { useAlert } from '../../../shared/context/AlertContext';
+import { useLanguage } from '../../../shared/context/LanguageContext';
 import { Landmark } from '../types/landmark.types';
 import { fetchNearbyLandmarks } from '../api/landmarksApi';
 import { LandmarkCard } from '../components/LandmarkCard';
@@ -30,6 +31,7 @@ import {
 export const LandmarksScreen: React.FC = () => {
   const { colors } = useTheme();
   const { showAlert } = useAlert();
+  const { t, language } = useLanguage();
   const [searchQuery, setSearchQuery] = useState('');
   const [landmarks, setLandmarks] = useState<Landmark[]>([]);
   const [loading, setLoading] = useState(true);
@@ -38,28 +40,28 @@ export const LandmarksScreen: React.FC = () => {
   const [filters, setFilters] = useState<LandmarkFilterState>(INITIAL_FILTER_STATE);
   const [selectedLandmark, setSelectedLandmark] = useState<Landmark | null>(null);
 
-  const loadLandmarks = async () => {
+  const loadLandmarks = useCallback(async () => {
     try {
       setLoading(true);
       setError(null);
-      const data = await fetchNearbyLandmarks();
+      const data = await fetchNearbyLandmarks(undefined, undefined, undefined, language);
       setLandmarks(data);
     } catch (err: any) {
       const message = err.message || 'Network error';
       setError(message);
       showAlert(
         'error',
-        'Помилка завантаження',
-        `Не вдалося отримати список памʼяток (${message}).`
+        t.landmarks.fetchErrorTitle,
+        `${t.landmarks.fetchErrorBody} (${message}).`
       );
     } finally {
       setLoading(false);
     }
-  };
+  }, [language, showAlert, t.landmarks.fetchErrorBody, t.landmarks.fetchErrorTitle]);
 
   useEffect(() => {
     loadLandmarks();
-  }, []);
+  }, [loadLandmarks]);
 
   const availableCategories = useMemo(
     () => extractUniqueTags(landmarks, (item) => item.category),
@@ -89,7 +91,7 @@ export const LandmarksScreen: React.FC = () => {
       <HeaderWithFilter
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
-        placeholder="Search Landmarks..."
+        placeholder={t.landmarks.searchPlaceholder}
         onFilterPress={() => setIsFilterOpen(true)}
         activeFilterCount={activeFilterCount}
       />
@@ -111,14 +113,14 @@ export const LandmarksScreen: React.FC = () => {
           <View style={styles.centerContainer}>
             <ActivityIndicator size="large" color={COLORS.buttonBrown} />
             <Text style={[styles.loadingText, { color: colors.textSecondary }]}>
-              Завантаження...
+              {t.landmarks.loading}
             </Text>
           </View>
         ) : error ? (
           <View style={styles.centerContainer}>
             <Text style={styles.errorText}>{error}</Text>
             <TouchableOpacity style={styles.retryButton} onPress={loadLandmarks}>
-              <Text style={styles.retryText}>Спробувати ще</Text>
+              <Text style={styles.retryText}>{t.landmarks.retry}</Text>
             </TouchableOpacity>
           </View>
         ) : (
@@ -136,7 +138,7 @@ export const LandmarksScreen: React.FC = () => {
             ListEmptyComponent={
               <View style={styles.centerContainer}>
                 <Text style={[styles.emptyText, { color: colors.textSecondary }]}>
-                  Нічого не знайдено
+                  {t.landmarks.empty}
                 </Text>
               </View>
             }

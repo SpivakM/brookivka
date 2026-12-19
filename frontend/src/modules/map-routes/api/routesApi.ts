@@ -7,10 +7,11 @@ import { RouteItem, RouteStats } from '../types/route.types';
 export async function fetchNearbyLandmarksApi(
     lat: number,
     lng: number,
-    radius = 3000
+    radius = 3000,
+    lang = 'uk'
 ): Promise<Landmark[]> {
     return apiRequest<Landmark[]>(
-        `/api/landmarks/nearby?lat=${lat}&lng=${lng}&radius=${radius}`
+        `/api/landmarks/nearby?lat=${lat}&lng=${lng}&radius=${radius}&lang=${encodeURIComponent(lang)}`
     );
 }
 

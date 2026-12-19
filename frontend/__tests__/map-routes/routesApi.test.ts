@@ -13,10 +13,18 @@ const B = { id: 2, name: 'B', latitude: 49.845, longitude: 24.035 };
 const C = { id: 3, name: 'C', latitude: 49.85, longitude: 24.04 };
 
 describe('backend route endpoints', () => {
-  it('fetchNearbyLandmarksApi builds the nearby query with a default radius', async () => {
+  it('fetchNearbyLandmarksApi builds the nearby query with default radius and Ukrainian', async () => {
     const fetchFn = installFetch(mockResponse({ json: [A] }));
     await expect(fetchNearbyLandmarksApi(49.84, 24.03)).resolves.toEqual([A]);
-    expect(fetchFn.mock.calls[0][0]).toBe('http://api.test/api/landmarks/nearby?lat=49.84&lng=24.03&radius=3000');
+    expect(fetchFn.mock.calls[0][0]).toBe(
+      'http://api.test/api/landmarks/nearby?lat=49.84&lng=24.03&radius=3000&lang=uk',
+    );
+  });
+
+  it('fetchNearbyLandmarksApi passes the requested language', async () => {
+    const fetchFn = installFetch(mockResponse({ json: [] }));
+    await fetchNearbyLandmarksApi(49.84, 24.03, 500, 'en');
+    expect(fetchFn.mock.calls[0][0]).toBe('http://api.test/api/landmarks/nearby?lat=49.84&lng=24.03&radius=500&lang=en');
   });
 
   it('fetchSavedRoutesApi sends the token and guards against non-array bodies', async () => {

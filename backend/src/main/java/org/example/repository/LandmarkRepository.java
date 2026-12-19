@@ -14,13 +14,18 @@ public interface LandmarkRepository extends JpaRepository<Landmark, Long> {
     interface NearbyLandmarkProjection {
         Long getId();
         String getName();
+        String getNameEn();
         String getDescription();
+        String getDescriptionEn();
         String getFullDescription();
+        String getFullDescriptionEn();
         String getArchitectureStyle();
+        String getArchitectureStyleEn();
         Integer getBuildYear();
         String getPhotoUrl();
         String getPhotoUrlsRaw();
         String getCategory();
+        String getCategoryEn();
         String getObjectType();
         Double getVisibilityRadiusMeters();
         Double getLatitude();
@@ -33,13 +38,18 @@ public interface LandmarkRepository extends JpaRepository<Landmark, Long> {
         SELECT
             l.id AS id,
             l.name AS name,
+            l.name_en AS nameEn,
             l.description AS description,
+            l.description_en AS descriptionEn,
             l.full_description AS fullDescription,
+            l.full_description_en AS fullDescriptionEn,
             l.architecture_style AS architectureStyle,
+            l.architecture_style_en AS architectureStyleEn,
             l.build_year AS buildYear,
             (SELECT lp.photo_url FROM landmark_photos lp WHERE lp.landmark_id = l.id ORDER BY lp.photo_order ASC LIMIT 1) AS photoUrl,
             ARRAY_TO_STRING(ARRAY(SELECT lp.photo_url FROM landmark_photos lp WHERE lp.landmark_id = l.id ORDER BY lp.photo_order ASC), '|') AS photoUrlsRaw,
             l.category AS category,
+            l.category_en AS categoryEn,
             l.object_type AS objectType,
             l.visibility_radius_m AS visibilityRadiusMeters,
             ST_Y(l.location) AS latitude,

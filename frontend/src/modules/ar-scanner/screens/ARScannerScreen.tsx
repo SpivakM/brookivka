@@ -14,9 +14,10 @@ import Svg, { Path, Rect } from 'react-native-svg';
 import { Camera } from 'react-native-vision-camera';
 import { FooterNav } from '../../../shared/components/layout/FooterNav';
 import { COLORS } from '../../../shared/constants/theme';
-import { Landmark } from '../../landmarks/components/LandmarkCard';
-import { CornerArcOverlay } from '../components/CornerArcOverlay';
+import { useLanguage } from '../../../shared/context/LanguageContext';
+import { RecognizedLandmark } from '../api/recognitionApi';
 import { useArScanner } from '../hooks/useArScanner';
+import { CornerArcOverlay } from '../components/CornerArcOverlay';
 
 interface ARScannerScreenProps {
   navigation?: any;
@@ -46,6 +47,7 @@ const SymmetricChurchIcon: React.FC = () => (
 );
 
 export const ARScannerScreen: React.FC<ARScannerScreenProps> = ({ navigation }) => {
+  const { t } = useLanguage();
   const [isOpen, setIsOpen] = useState(false);
 
   const {
@@ -64,7 +66,7 @@ export const ARScannerScreen: React.FC<ARScannerScreenProps> = ({ navigation }) 
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const swipeOffset = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
   const pinScaleAnim = useRef(new Animated.Value(0)).current;
-  const landmarkRef = useRef<Landmark | null>(null);
+  const landmarkRef = useRef<RecognizedLandmark | null>(null);
   landmarkRef.current = landmark;
 
   const BUTTON_X = SCREEN_WIDTH * 0.5;
@@ -153,12 +155,12 @@ export const ARScannerScreen: React.FC<ARScannerScreenProps> = ({ navigation }) 
             photo={true}
             onInitialized={() => setIsCameraReady(true)}
             onStarted={() => setIsCameraReady(true)}
-            onError={(e) => setLiveFrameStatus(`Камера: ${e.message}`)}
+            onError={(e) => setLiveFrameStatus(`${t.ar.cameraPrefix} ${e.message}`)}
           />
         ) : (
           <View style={styles.cameraFallback}>
             <Text style={styles.cameraFallbackText}>
-              {!hasPermission ? 'Очікування дозволу на камеру...' : 'Камера недоступна'}
+              {!hasPermission ? t.ar.waitingPermission : t.ar.cameraUnavailable}
             </Text>
           </View>
         )}

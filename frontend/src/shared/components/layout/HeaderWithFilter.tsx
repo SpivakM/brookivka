@@ -2,6 +2,7 @@ import React from 'react';
 import { View, Text, TextInput, StyleSheet, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { COLORS } from '../../constants/theme';
+import { useLanguage } from '../../context/LanguageContext';
 
 interface HeaderWithFilterProps {
   searchQuery: string;
@@ -16,12 +17,14 @@ interface HeaderWithFilterProps {
 export const HeaderWithFilter: React.FC<HeaderWithFilterProps> = ({
   searchQuery,
   onSearchChange,
-  placeholder = 'Search...',
+  placeholder,
   onFilterPress,
   activeFilterCount = 0,
   onFocus,
   onBlur,
 }) => {
+  const { t } = useLanguage();
+
   return (
     <SafeAreaView edges={['top']} style={styles.headerSafeArea}>
       <View style={styles.headerContainer}>
@@ -29,7 +32,7 @@ export const HeaderWithFilter: React.FC<HeaderWithFilterProps> = ({
           <Text style={styles.searchIcon}>🔍</Text>
           <TextInput
             style={styles.searchInput}
-            placeholder={placeholder}
+            placeholder={placeholder ?? t.search.placeholder}
             placeholderTextColor={COLORS.borderBronze}
             value={searchQuery}
             onChangeText={onSearchChange}

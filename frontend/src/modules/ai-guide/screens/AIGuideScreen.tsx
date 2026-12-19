@@ -17,6 +17,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { COLORS } from '../../../shared/constants/theme';
 import { FooterNav } from '../../../shared/components/layout/FooterNav';
 import { useAuth } from '../../../shared/context/AuthContext';
+import { useLanguage } from '../../../shared/context/LanguageContext';
 import {
   fetchSuggestedRoutesContext,
   sendAiGuideMessage,
@@ -28,9 +29,6 @@ const COBBLESTONE_BG = require('../../../assets/images/cobblestone_bg.jpg');
 const DEFAULT_LANDMARK_IMAGE =
   'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTP45Z-Um2DKaeYkRKhBhAPjF4YKJ57j5rz5zvyOqkXTA&s=10';
 
-const DEFAULT_LANDMARK_CONTEXT =
-  'Архітектурна перлина Львова у стилі неоренесансу, зведена на початку XX століття за проєктом архітектора Зиґмунта Ґорґолевського.';
-
 interface AIGuideScreenProps {
   navigation?: any;
   route?: {
@@ -40,15 +38,16 @@ interface AIGuideScreenProps {
 
 export const AIGuideScreen: React.FC<AIGuideScreenProps> = ({ navigation, route }) => {
   const { token } = useAuth();
-  const landmarkName = route?.params?.landmarkName || 'ЛЬВІВСЬКА ОПЕРА';
+  const { t, language } = useLanguage();
+  const landmarkName = route?.params?.landmarkName || t.aiGuide.defaultLandmark;
   const landmarkImage = route?.params?.imageUri || DEFAULT_LANDMARK_IMAGE;
-  const initialDescription = route?.params?.initialContext || DEFAULT_LANDMARK_CONTEXT;
+  const initialDescription = route?.params?.initialContext || t.aiGuide.defaultDescription;
 
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       id: 'welcome',
       sender: 'ai',
-      text: `Вітаю біля локації «${landmarkName}»! Я твій персональний екскурсовод Brookivka. Питай усе, що цікавить — від історичних фактів до міських легенд.`,
+      text: `${t.aiGuide.welcomePrefix}${landmarkName}${t.aiGuide.welcomeSuffix}`,
     },
   ]);
 
@@ -82,6 +81,7 @@ export const AIGuideScreen: React.FC<AIGuideScreenProps> = ({ navigation, route 
           context: initialDescription,
           userMessage: prompt,
           suggestedRoutesContext,
+          language,
         },
         token
       );
@@ -91,7 +91,7 @@ export const AIGuideScreen: React.FC<AIGuideScreenProps> = ({ navigation, route 
         {
           id: (Date.now() + 1).toString(),
           sender: 'ai',
-          text: replyText,
+          text: replyText || t.aiGuide.fallbackReply,
         },
       ]);
     } catch (error) {
@@ -101,7 +101,7 @@ export const AIGuideScreen: React.FC<AIGuideScreenProps> = ({ navigation, route 
         {
           id: (Date.now() + 1).toString(),
           sender: 'ai',
-          text: 'Не вдалося зв’язатися з AI-гідом. Перевір, чи запущений бекенд та чи налаштований ключ.',
+          text: t.aiGuide.errorReply,
         },
       ]);
     } finally {
@@ -166,7 +166,7 @@ export const AIGuideScreen: React.FC<AIGuideScreenProps> = ({ navigation, route 
               isLoading ? (
                 <View style={[styles.messageBubble, styles.aiBubble, styles.loadingBubble]}>
                   <ActivityIndicator size="small" color={COLORS.primaryGreen} />
-                  <Text style={styles.aiMessageText}>Гід готує відповідь...</Text>
+                  <Text style={styles.aiMessageText}>{t.aiGuide.thinking}</Text>
                 </View>
               ) : undefined
             }
@@ -192,7 +192,7 @@ export const AIGuideScreen: React.FC<AIGuideScreenProps> = ({ navigation, route 
           <View style={styles.inputContainer}>
             <TextInput
               style={styles.input}
-              placeholder="Запитати AI-гіда..."
+              placeholder={t.aiGuide.inputPlaceholder}
               placeholderTextColor="#888888"
               value={inputText}
               onChangeText={setInputText}

@@ -159,6 +159,23 @@ class RepositoryIT {
         assertThat(row.getPhotoUrlsRaw()).isEqualTo("https://cdn/1.jpg|https://cdn/2.jpg");
     }
 
+    @Test
+    void nearbyReturnsEnglishColumns() {
+        Landmark l = save("Ратуша", USER_LNG, USER_LAT, LandmarkType.BUILDING, true, 50.0);
+        l.setNameEn("City Hall");
+        l.setDescriptionEn("On Market Square");
+        l.setCategoryEn("Architecture");
+        landmarkRepository.save(l);
+        em.flush();
+
+        var row = landmarkRepository.findNearbyLandmarks(USER_LAT, USER_LNG, 50).get(0);
+        assertThat(row.getName()).isEqualTo("Ратуша");
+        assertThat(row.getNameEn()).isEqualTo("City Hall");
+        assertThat(row.getDescriptionEn()).isEqualTo("On Market Square");
+        assertThat(row.getCategoryEn()).isEqualTo("Architecture");
+        assertThat(row.getFullDescriptionEn()).isNull();
+    }
+
     // ------------------------------------------------------------------ users & routes
 
     @Test

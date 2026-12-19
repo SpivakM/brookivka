@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { COLORS } from '../../constants/theme';
 import { useTheme } from '../../context/ThemeContext';
+import { useLanguage } from '../../context/LanguageContext';
 
 interface FooterNavProps {
   navigation?: any;
@@ -21,8 +22,15 @@ export const FooterNav: React.FC<FooterNavProps> = ({
 }) => {
   const navigation = useNavigation<any>();
   const { colors, themeMode } = useTheme();
+  const { t } = useLanguage();
   const ICON_COLOR = themeMode === 'dark' ? colors.accentGold : COLORS.footerBackground;
   const FOOTER_BG = themeMode === 'dark' ? colors.card : COLORS.primaryGreen;
+
+  const getTabLabel = (label: 'CAM' | 'SITES' | 'MAP') => {
+    if (label === 'CAM') return t.nav.cam;
+    if (label === 'SITES') return t.nav.sites;
+    return t.nav.map;
+  };
 
   const renderListIcon = () => (
     <View style={styles.menuIconContainer}>
@@ -70,7 +78,9 @@ export const FooterNav: React.FC<FooterNavProps> = ({
           ) : (
             renderChurchIcon()
           )}
-          <Text style={[styles.navText, { color: ICON_COLOR }]}>{leftTabLabel}</Text>
+          <Text style={[styles.navText, { color: ICON_COLOR }]}>
+            {getTabLabel(leftTabLabel)}
+          </Text>
         </TouchableOpacity>
 
         <TouchableOpacity
@@ -79,7 +89,7 @@ export const FooterNav: React.FC<FooterNavProps> = ({
           activeOpacity={0.7}
         >
           {renderListIcon()}
-          <Text style={[styles.navText, { color: ICON_COLOR }]}>MENU</Text>
+          <Text style={[styles.navText, { color: ICON_COLOR }]}>{t.nav.menu}</Text>
         </TouchableOpacity>
 
         <TouchableOpacity
@@ -111,7 +121,9 @@ export const FooterNav: React.FC<FooterNavProps> = ({
           ) : (
             renderChurchIcon()
           )}
-          <Text style={[styles.navText, { color: ICON_COLOR }]}>{rightTabLabel}</Text>
+          <Text style={[styles.navText, { color: ICON_COLOR }]}>
+            {getTabLabel(rightTabLabel)}
+          </Text>
         </TouchableOpacity>
       </View>
     </SafeAreaView>

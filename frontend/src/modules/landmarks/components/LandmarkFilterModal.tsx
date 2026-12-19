@@ -14,6 +14,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { COLORS } from '../../../shared/constants/theme';
 import { useTheme } from '../../../shared/context/ThemeContext';
+import { useLanguage } from '../../../shared/context/LanguageContext';
 import {
   ERA_OPTIONS,
   EraOption,
@@ -44,6 +45,7 @@ export const LandmarkFilterModal: React.FC<LandmarkFilterModalProps> = ({
   resultsCount,
 }) => {
   const { colors, themeMode } = useTheme();
+  const { t } = useLanguage();
   const insets = useSafeAreaInsets();
 
   const sheetHeightRef = useRef(SCREEN_HEIGHT * 0.75);
@@ -186,7 +188,7 @@ export const LandmarkFilterModal: React.FC<LandmarkFilterModalProps> = ({
             <View style={styles.handle} />
             <View style={styles.headerRow}>
               <Text style={[styles.title, { color: colors.accentGold }]}>
-                Фільтри та сортування
+                {t.landmarks.filtersTitle}
               </Text>
             </View>
           </View>
@@ -196,7 +198,7 @@ export const LandmarkFilterModal: React.FC<LandmarkFilterModalProps> = ({
             contentContainerStyle={styles.scrollContent}
           >
             <Text style={[styles.sectionTitle, { color: colors.accentGold }]}>
-              СОРТУВАННЯ
+              {t.landmarks.sortSection}
             </Text>
             <View style={styles.chipsWrap}>
               {SORT_OPTIONS.map((option) => {
@@ -225,7 +227,7 @@ export const LandmarkFilterModal: React.FC<LandmarkFilterModalProps> = ({
                         { color: active ? COLORS.white : colors.textPrimary },
                       ]}
                     >
-                      {option.label}
+                      {t.landmarks.sort[option.key]}
                     </Text>
                   </TouchableOpacity>
                 );
@@ -237,7 +239,7 @@ export const LandmarkFilterModal: React.FC<LandmarkFilterModalProps> = ({
                 <Text
                   style={[styles.sectionTitle, { color: colors.accentGold }]}
                 >
-                  КАТЕГОРІЇ
+                  {t.landmarks.categoriesSection}
                 </Text>
                 <View style={styles.chipsWrap}>
                   {availableCategories.map((cat) => {
@@ -276,7 +278,7 @@ export const LandmarkFilterModal: React.FC<LandmarkFilterModalProps> = ({
             )}
 
             <Text style={[styles.sectionTitle, { color: colors.accentGold }]}>
-              ЕПОХА ПОБУДОВИ
+              {t.landmarks.eraSection}
             </Text>
             <View style={styles.chipsWrap}>
               {ERA_OPTIONS.map((eraItem) => {
@@ -306,7 +308,7 @@ export const LandmarkFilterModal: React.FC<LandmarkFilterModalProps> = ({
                         { color: active ? COLORS.white : colors.textPrimary },
                       ]}
                     >
-                      {eraItem.label}
+                      {t.landmarks.eras[eraItem.key]}
                     </Text>
                   </TouchableOpacity>
                 );
@@ -318,7 +320,7 @@ export const LandmarkFilterModal: React.FC<LandmarkFilterModalProps> = ({
                 <Text
                   style={[styles.sectionTitle, { color: colors.accentGold }]}
                 >
-                  АРХІТЕКТУРНИЙ СТИЛЬ
+                  {t.landmarks.styleSection}
                 </Text>
                 <View style={styles.chipsWrap}>
                   {availableStyles.map((styleName) => {
@@ -374,7 +376,7 @@ export const LandmarkFilterModal: React.FC<LandmarkFilterModalProps> = ({
               onPress={() => onChangeFilters(INITIAL_FILTER_STATE)}
             >
               <Text style={[styles.resetText, { color: colors.textPrimary }]}>
-                Скинути
+                {t.landmarks.reset}
               </Text>
             </TouchableOpacity>
 
@@ -382,7 +384,9 @@ export const LandmarkFilterModal: React.FC<LandmarkFilterModalProps> = ({
               style={styles.applyBtn}
               onPress={dismissWithAnimation}
             >
-              <Text style={styles.applyText}>Показати ({resultsCount})</Text>
+              <Text style={styles.applyText}>
+                {t.landmarks.showResults} ({resultsCount})
+              </Text>
             </TouchableOpacity>
           </View>
         </Animated.View>

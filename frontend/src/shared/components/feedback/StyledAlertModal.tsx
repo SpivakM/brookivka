@@ -8,6 +8,7 @@ import {
 } from 'react-native';
 import { COLORS } from '../../constants/theme';
 import { useTheme } from '../../context/ThemeContext';
+import { useLanguage } from '../../context/LanguageContext';
 
 export type AlertType = 'error' | 'success' | 'confirm' | 'info';
 
@@ -28,9 +29,11 @@ interface Props {
 
 export const StyledAlertModal: React.FC<Props> = ({ alert, onClose }) => {
     const { colors } = useTheme();
+    const { language } = useLanguage();
 
     if (!alert.visible) return null;
 
+    const isEn = language === 'en';
     const isError = alert.type === 'error' || alert.type === 'confirm';
     const isInfo = alert.type === 'info';
 
@@ -86,7 +89,7 @@ export const StyledAlertModal: React.FC<Props> = ({ alert, onClose }) => {
                                 onPress={onClose}
                             >
                                 <Text style={[styles.cancelBtnText, { color: colors.textPrimary }]}>
-                                    {alert.cancelText || 'Скасувати'}
+                                    {alert.cancelText || (isEn ? 'Cancel' : 'Скасувати')}
                                 </Text>
                             </TouchableOpacity>
                         )}
@@ -108,7 +111,7 @@ export const StyledAlertModal: React.FC<Props> = ({ alert, onClose }) => {
                             }}
                         >
                             <Text style={styles.confirmBtnText}>
-                                {alert.confirmText || 'Зрозуміло'}
+                                {alert.confirmText || (isEn ? 'Got it' : 'Зрозуміло')}
                             </Text>
                         </TouchableOpacity>
                     </View>
