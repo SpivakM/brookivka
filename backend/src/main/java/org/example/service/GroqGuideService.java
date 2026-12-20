@@ -53,38 +53,70 @@ public class GroqGuideService {
             throw new IllegalStateException("GROQ_API_KEY не налаштовано!");
         }
 
+        boolean isEnglish = "en".equalsIgnoreCase(
+                request.getLanguage() != null ? request.getLanguage().trim() : ""
+        );
+
         List<Landmark> allLandmarks = landmarkRepository.findAll();
         String availableLandmarksText = allLandmarks.isEmpty()
-                ? "список пам'яток порожній"
+                ? (isEnglish ? "none" : "немає даних")
                 : allLandmarks.stream()
                         .map(l -> l.getName() + (l.getBuildYear() != null ? " (" + l.getBuildYear() + ")" : ""))
                         .collect(Collectors.joining(", "));
 
-        String savedRoutesSummary = buildSavedRoutesContext(authHeader);
-        String suggestedRoutesSummary = resolveSuggestedRoutes(request.getSuggestedRoutesContext(), allLandmarks);
+        String savedRoutesSummary = buildSavedRoutesContext(authHeader, isEnglish);
+        String suggestedRoutesSummary = resolveSuggestedRoutes(
+                request.getSuggestedRoutesContext(),
+                allLandmarks,
+                isEnglish
+        );
 
         String landmarkName = (request.getLandmarkName() != null && !request.getLandmarkName().isBlank())
                 ? request.getLandmarkName().trim()
-                : "Львів";
-        String landmarkContext = (request.getContext() != null && !request.getContext().isBlank())
-                ? request.getContext().trim()
-                : "інформація уточнюється";
+                : (isEnglish ? "Lviv" : "Львів");
 
-        String systemPrompt = String.format(
-                "Ти — харизматичний, живий екскурсовод Львовом у мобільному додатку Brookivka. " +
-                        "Відповідай українською мовою лаконічно (3-5 речень) і по суті. " +
-                        "СУВОРЕ ПРАВИЛО: згадуй та рекомендуй ЛИШЕ ті пам'ятки, які є у базі додатку: [%s]. " +
-                        "Категорично заборонено вигадувати або пропонувати інші пам'ятки Львова, яких немає у цьому списку! " +
-                        "Поточна пам'ятка користувача: %s. Опис із бази: %s. " +
-                        "Доступні маршрути (обов'язково розкажи про них, якщо користувач питає про маршрути, прогулянки або куди піти далі): " +
-                        "1) Рекомендовані маршрути додатку: %s. " +
-                        "2) Збережені маршрути цього користувача: %s.",
-                availableLandmarksText,
-                landmarkName,
-                landmarkContext,
-                suggestedRoutesSummary,
-                savedRoutesSummary
-        );
+        String systemPrompt;
+        if (isEnglish) {
+            String contextText = (request.getContext() != null && !request.getContext().isBlank())
+                    ? request.getContext().trim()
+                    : "details pending";
+
+            systemPrompt = String.format(
+                    "You are a charismatic, lively Lviv tour guide in the Brookivka mobile app. " +
+                            "Your MAIN task is to tell the tourist about the current landmark in English concisely (3-5 sentences). " +
+                            "STRICT RULE: mention and recommend ONLY landmarks from the app database: [%s]. " +
+                            "Do NOT invent or mention any other Lviv landmarks outside this list! " +
+                            "Current landmark: %s. Base description from database: %s. " +
+                            "Additional reference (use ONLY if the tourist asks about routes, walks, or what to see next): " +
+                            "1) App recommended routes: %s. " +
+                            "2) User's saved routes: %s.",
+                    availableLandmarksText,
+                    landmarkName,
+                    contextText,
+                    suggestedRoutesSummary,
+                    savedRoutesSummary
+            );
+        } else {
+            String contextText = (request.getContext() != null && !request.getContext().isBlank())
+                    ? request.getContext().trim()
+                    : "інформація уточнюється";
+
+            systemPrompt = String.format(
+                    "Ти — харизматичний, живий екскурсовод Львовом у мобільному додатку Brookivka. " +
+                            "Твоя ГОЛОВНА задача — цікаво та лаконічно (3-5 речень) розповідати туристу українською мовою про поточну пам'ятку. " +
+                            "СУВОРЕ ПРАВИЛО: згадуй та рекомендуй ЛИШЕ ті пам'ятки, які є у базі додатку: [%s]. " +
+                            "Категорично заборонено вигадувати або пропонувати інші пам'ятки Львова, яких немає у цьому списку! " +
+                            "Поточна пам'ятка: %s. Базовий опис із бази: %s. " +
+                            "Додаткова довідка (використовуй ЛИШЕ якщо турист запитує про маршрути, прогулянки чи що подивитися далі, не нав'язуй сам): " +
+                            "1) Рекомендовані маршрути додатку: %s. " +
+                            "2) Збережені маршрути цього користувача: %s.",
+                    availableLandmarksText,
+                    landmarkName,
+                    contextText,
+                    suggestedRoutesSummary,
+                    savedRoutesSummary
+            );
+        }
 
         Map<String, Object> body = Map.of(
                 "model", model,
@@ -104,23 +136,29 @@ public class GroqGuideService {
             ResponseEntity<String> response = restTemplate.postForEntity(apiUrl, entity, String.class);
             JsonNode root = objectMapper.readTree(response.getBody());
 
+            String defaultAnswer = isEnglish
+                    ? "Sorry, I could not generate a response."
+                    : "Вибачте, не вдалося сформувати відповідь.";
+
             return root.path("choices")
                     .get(0)
                     .path("message")
                     .path("content")
-                    .asText("Вибачте, не вдалося сформувати відповідь.");
+                    .asText(defaultAnswer);
         } catch (Exception e) {
             e.printStackTrace();
-            return "Зараз гід трохи задумався. Спробуйте запитати ще раз за мить!";
+            return isEnglish
+                    ? "The guide is thinking for a moment. Please try again shortly!"
+                    : "Зараз гід трохи задумався. Спробуйте запитати ще раз за мить!";
         }
     }
 
-    private String resolveSuggestedRoutes(String clientSuggested, List<Landmark> landmarks) {
+    private String resolveSuggestedRoutes(String clientSuggested, List<Landmark> landmarks, boolean isEnglish) {
         if (clientSuggested != null && !clientSuggested.isBlank()) {
             return clientSuggested.trim();
         }
         if (landmarks.size() < 2) {
-            return "поки немає сформованих маршрутів";
+            return isEnglish ? "no data" : "немає даних";
         }
 
         String classic = landmarks.stream()
@@ -134,41 +172,42 @@ public class GroqGuideService {
                 .map(Landmark::getName)
                 .collect(Collectors.joining(" -> "));
 
-        return String.format(
-                "«Класична прогулянка Львовом» (%s); «Історичний центр» (%s)",
-                classic,
-                historic
-        );
+        return isEnglish
+                ? String.format("«Classic Lviv Walk» (%s); «Historic Center» (%s)", classic, historic)
+                : String.format("«Класична прогулянка Львовом» (%s); «Історичний центр» (%s)", classic, historic);
     }
 
-    private String buildSavedRoutesContext(String authHeader) {
+    private String buildSavedRoutesContext(String authHeader, boolean isEnglish) {
         if (authHeader == null || !authHeader.startsWith("Bearer ")) {
-            return "користувач не авторизований (порадь увійти в профіль та зберегти маршрут зірочкою на карті)";
+            return isEnglish ? "user is not authorized" : "користувач не авторизований";
         }
         String token = authHeader.substring(7).trim();
         if (token.isEmpty()) {
-            return "користувач не авторизований";
+            return isEnglish ? "user is not authorized" : "користувач не авторизований";
         }
 
         Optional<User> userOpt = userRepository.findByAuthToken(token);
         if (userOpt.isEmpty()) {
-            return "користувач не авторизований";
+            return isEnglish ? "user is not authorized" : "користувач не авторизований";
         }
 
         List<SavedRoute> routes = savedRouteRepository.findAllByUserIdOrderByCreatedAtDesc(userOpt.get().getId());
         if (routes.isEmpty()) {
-            return "у користувача поки немає збережених маршрутів (можна зберегти будь-який маршрут зірочкою на вкладці Карта)";
+            return isEnglish
+                    ? "user has no saved routes yet"
+                    : "у користувача поки немає збережених маршрутів";
         }
 
+        String stopsLabel = isEnglish ? ", stops: " : ", точки: ";
         List<String> descriptions = new ArrayList<>();
         for (SavedRoute r : routes) {
             String pointsText = extractWaypointNames(r.getWaypointsJson());
             descriptions.add(String.format(
-                    "«%s» (%s, %s%s)",
+                    "\"%s\" (%s, %s%s)",
                     r.getTitle(),
                     r.getDistance(),
                     r.getDuration(),
-                    pointsText.isEmpty() ? "" : ", точки: " + pointsText
+                    pointsText.isEmpty() ? "" : stopsLabel + pointsText
             ));
         }
         return String.join("; ", descriptions);

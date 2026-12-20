@@ -1,5 +1,6 @@
 package org.example.service;
 
+import org.example.repository.LandmarkRepository;
 import org.example.dto.AiChatRequestDto;
 import org.example.entity.User;
 import org.example.repository.SavedRouteRepository;
@@ -42,6 +43,7 @@ class GroqGuideServiceTest {
 
     private UserRepository userRepository;
     private SavedRouteRepository savedRouteRepository;
+    private LandmarkRepository landmarkRepository;
     private GroqGuideService service;
     private MockRestServiceServer groq;
 
@@ -49,7 +51,9 @@ class GroqGuideServiceTest {
     void setUp() {
         userRepository = mock(UserRepository.class);
         savedRouteRepository = mock(SavedRouteRepository.class);
-        service = new GroqGuideService(userRepository, savedRouteRepository);
+        landmarkRepository = mock(LandmarkRepository.class);
+        when(landmarkRepository.findAll()).thenReturn(List.of());
+        service = new GroqGuideService(userRepository, savedRouteRepository, landmarkRepository);
         ReflectionTestUtils.setField(service, "apiKey", "test-key");
         ReflectionTestUtils.setField(service, "apiUrl", URL);
         ReflectionTestUtils.setField(service, "model", "test-model");
