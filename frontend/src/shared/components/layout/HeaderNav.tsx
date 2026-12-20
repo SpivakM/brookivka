@@ -2,7 +2,7 @@ import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path, Circle } from 'react-native-svg';
-import { COLORS } from '../constants/theme';
+import { COLORS } from '../../constants/theme';
 
 interface HeaderNavProps {
   onSettingsPress?: () => void;

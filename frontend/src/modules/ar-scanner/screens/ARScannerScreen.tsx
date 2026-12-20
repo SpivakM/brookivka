@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   View,
   Text,
@@ -10,212 +10,131 @@ import {
   Dimensions,
   ActivityIndicator,
 } from 'react-native';
-import Svg, { Defs, LinearGradient, RadialGradient, Stop, Rect } from 'react-native-svg';
-import {
-  Camera,
-  useCameraDevice,
-  useCameraPermission,
-  useFrameProcessor,
-} from 'react-native-vision-camera';
-import { Worklets } from 'react-native-worklets-core';
-import { FooterNav } from '../../../shared/components/FooterNav';
+import Svg, { Path, Rect } from 'react-native-svg';
+import { Camera } from 'react-native-vision-camera';
+import { FooterNav } from '../../../shared/components/layout/FooterNav';
 import { COLORS } from '../../../shared/constants/theme';
-import { API_BASE_URL } from '../../../shared/constants/apiConfig';
-import { useAlert } from '../../../shared/context/AlertContext';
+import { Landmark } from '../../landmarks/components/LandmarkCard';
+import { CornerArcOverlay } from '../components/CornerArcOverlay';
+import { useArScanner } from '../hooks/useArScanner';
 
 interface ARScannerScreenProps {
   navigation?: any;
 }
 
-interface LandmarkDbItem {
-  id: number;
-  name: string;
-  description: string;
-  architectureStyle: string;
-  buildYear: number;
-  photoUrl: string | null;
-  category: string;
-}
-
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
+const TOP_BAR_HEIGHT = Platform.OS === 'ios' ? 44 : 32;
 
-const GLOW_SPREAD_X = 120;
-const GLOW_SPREAD_Y = 70;
-const GLOW_INNER_INSET = 18;
-const GLOW_OPACITY = 0.5;
-
-const GAUSS_K = 3.2;
-const smooth = (x: number) => {
-  const d = 1 - x;
-  const edge = Math.exp(-GAUSS_K);
-  return (Math.exp(-GAUSS_K * d * d) - edge) / (1 - edge);
-};
-const STEPS = [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1];
-
-const truncate = (text: string, max = 90) => {
-  if (!text) return '';
-  if (text.length <= max) return text;
-  const cut = text.slice(0, max);
-  const lastSpace = cut.lastIndexOf(' ');
-  const base = lastSpace > 40 ? cut.slice(0, lastSpace) : cut;
-  return base.replace(/[\s.,;:–-]+$/, '') + '…';
-};
-
-const TEXT_BOTTOM_OFFSET = 34;
-
-const renderStops = (fromInner: boolean) =>
-  STEPS.map((t) => (
-    <Stop
-      key={t}
-      offset={String(t)}
-      stopColor="#000"
-      stopOpacity={GLOW_OPACITY * smooth(fromInner ? 1 - t : t)}
+const SymmetricChurchIcon: React.FC = () => (
+  <Svg width={23} height={23} viewBox="0 0 24 24" fill="none">
+    <Path
+      d="M12 2.5V6.5M10.2 4.3H13.8"
+      stroke="#FFFFFF"
+      strokeWidth={1.9}
+      strokeLinecap="round"
     />
-  ));
-
-const GlowRect: React.FC<{ width: number; height: number }> = ({ width, height }) => {
-  const W = Math.round(width);
-  const H = Math.round(height);
-  const sx = GLOW_SPREAD_X + GLOW_INNER_INSET;
-  const sy = GLOW_SPREAD_Y + GLOW_INNER_INSET;
-  const innerW = W - sx * 2;
-  const innerH = H - sy * 2;
-  if (innerW <= 0 || innerH <= 0) return null;
-
-  return (
-    <Svg width={W} height={H}>
-      <Defs>
-        <LinearGradient id="gTop" x1="0" y1="0" x2="0" y2="1">{renderStops(false)}</LinearGradient>
-        <LinearGradient id="gBottom" x1="0" y1="1" x2="0" y2="0">{renderStops(false)}</LinearGradient>
-        <LinearGradient id="gLeft" x1="0" y1="0" x2="1" y2="0">{renderStops(false)}</LinearGradient>
-        <LinearGradient id="gRight" x1="1" y1="0" x2="0" y2="0">{renderStops(false)}</LinearGradient>
-
-        <RadialGradient id="gTL" cx="100%" cy="100%" rx="100%" ry="100%" fx="100%" fy="100%">{renderStops(true)}</RadialGradient>
-        <RadialGradient id="gTR" cx="0%" cy="100%" rx="100%" ry="100%" fx="0%" fy="100%">{renderStops(true)}</RadialGradient>
-        <RadialGradient id="gBL" cx="100%" cy="0%" rx="100%" ry="100%" fx="100%" fy="0%">{renderStops(true)}</RadialGradient>
-        <RadialGradient id="gBR" cx="0%" cy="0%" rx="100%" ry="100%" fx="0%" fy="0%">{renderStops(true)}</RadialGradient>
-      </Defs>
-
-      <Rect x={sx} y={sy} width={innerW} height={innerH} fill="#000" fillOpacity={GLOW_OPACITY} />
-
-      <Rect x={sx} y={0} width={innerW} height={sy} fill="url(#gTop)" />
-      <Rect x={sx} y={H - sy} width={innerW} height={sy} fill="url(#gBottom)" />
-      <Rect x={0} y={sy} width={sx} height={innerH} fill="url(#gLeft)" />
-      <Rect x={W - sx} y={sy} width={sx} height={innerH} fill="url(#gRight)" />
-
-      <Rect x={0} y={0} width={sx} height={sy} fill="url(#gTL)" />
-      <Rect x={W - sx} y={0} width={sx} height={sy} fill="url(#gTR)" />
-      <Rect x={0} y={H - sy} width={sx} height={sy} fill="url(#gBL)" />
-      <Rect x={W - sx} y={H - sy} width={sx} height={sy} fill="url(#gBR)" />
-    </Svg>
-  );
-};
+    <Path
+      d="M7.5 11.5C7.5 8.8 9.5 6.8 12 6.8C14.5 6.8 16.5 8.8 16.5 11.5H7.5Z"
+      fill="#FFFFFF"
+    />
+    <Rect x={5.5} y={12.3} width={13} height={8.2} rx={1.2} fill="#FFFFFF" />
+    <Path
+      d="M10.1 20.5V16.7C10.1 15.65 10.95 14.8 12 14.8C13.05 14.8 13.9 15.65 13.9 16.7V20.5H10.1Z"
+      fill={COLORS.primaryGreen}
+    />
+  </Svg>
+);
 
 export const ARScannerScreen: React.FC<ARScannerScreenProps> = ({ navigation }) => {
-  const { showAlert } = useAlert();
-  const [landmark, setLandmark] = useState<LandmarkDbItem | null>(null);
-  const [loading, setLoading] = useState<boolean>(true);
-  const [isOpen, setIsOpen] = useState<boolean>(false);
-  const [glowSize, setGlowSize] = useState<{ w: number; h: number } | null>(null);
-  const [liveFrameStatus, setLiveFrameStatus] = useState<string>('AI Vision: ініціалізація...');
+  const [isOpen, setIsOpen] = useState(false);
+
+  const {
+    cameraRef,
+    device,
+    hasPermission,
+    isCameraActive,
+    setIsCameraReady,
+    landmark,
+    scanning,
+    liveFrameStatus,
+    setLiveFrameStatus,
+    confidenceBadge,
+  } = useArScanner(navigation, isOpen);
 
   const fadeAnim = useRef(new Animated.Value(0)).current;
-  const frameCounterRef = useRef<number>(0);
-
-  // Vision Camera хуки
-  const { hasPermission, requestPermission } = useCameraPermission();
-  const device = useCameraDevice('back');
+  const swipeOffset = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
+  const pinScaleAnim = useRef(new Animated.Value(0)).current;
+  const landmarkRef = useRef<Landmark | null>(null);
+  landmarkRef.current = landmark;
 
   const BUTTON_X = SCREEN_WIDTH * 0.5;
-  const BUTTON_Y = SCREEN_HEIGHT * 0.44;
-
-  // Запит дозволу на камеру при відкритті екрана
-  useEffect(() => {
-    if (!hasPermission) {
-      requestPermission();
-    }
-  }, [hasPermission, requestPermission]);
+  const BUTTON_Y = SCREEN_HEIGHT * 0.52;
 
   useEffect(() => {
-    const fetchLandmarkFromDb = async () => {
-      try {
-        setLoading(true);
-        const url = `${API_BASE_URL}/api/landmarks/nearby?lat=49.8418&lng=24.0316&radius=1000`;
-        const res = await fetch(url);
-        if (res.ok) {
-          const list: LandmarkDbItem[] = await res.json();
-          const target = list.find((item) => item.id === 3) || list[0];
-          setLandmark(target || null);
-        } else {
-          showAlert(
-            'error',
-            'Помилка AR-сканера',
-            `Не вдалося отримати дані памʼяток (код ${res.status}).`
-          );
-        }
-      } catch (err) {
-        console.error('ARScanner fetch landmark error:', err);
-        showAlert(
-          'error',
-          'Помилка AR-сканера',
-          'Не вдалося завантажити дані про памʼятки поруч. Перевірте зʼєднання з сервером.'
-        );
-      } finally {
-        setLoading(false);
-      }
-    };
+    Animated.spring(pinScaleAnim, {
+      toValue: landmark ? 1 : 0,
+      friction: 6,
+      tension: 90,
+      useNativeDriver: true,
+    }).start();
+  }, [landmark, pinScaleAnim]);
 
-    fetchLandmarkFromDb();
-  }, [showAlert]);
+  const openOverlay = useCallback(() => {
+    swipeOffset.setValue({ x: 0, y: 0 });
+    setIsOpen(true);
+    Animated.timing(fadeAnim, {
+      toValue: 1,
+      duration: 220,
+      useNativeDriver: true,
+    }).start();
+  }, [fadeAnim, swipeOffset]);
 
-  // JS-колбек, куди прилітають дані про живі кадри з нативного потоку камери
-  const handleLiveFrame = Worklets.createRunOnJS((width: number, height: number) => {
-    frameCounterRef.current += 1;
-    // Оновлюємо статус кожен 30-й кадр (~1 раз на секунду), щоб не навантажувати рендер
-    if (frameCounterRef.current % 30 === 0) {
-      setLiveFrameStatus(`AI Live: ${width}×${height} | кадр #${frameCounterRef.current}`);
-    }
-  });
-
-  // Живий обробник відеопотоку (Frame Processor)
-  const frameProcessor = useFrameProcessor((frame) => {
-    'worklet';
-    handleLiveFrame(frame.width, frame.height);
-  }, [handleLiveFrame]);
-
-  const toggleOverlay = () => {
-    if (isOpen) {
-      Animated.timing(fadeAnim, {
-        toValue: 0,
-        duration: 160,
-        useNativeDriver: true,
-      }).start(() => setIsOpen(false));
-    } else {
-      setIsOpen(true);
-      Animated.timing(fadeAnim, {
-        toValue: 1,
-        duration: 200,
-        useNativeDriver: true,
-      }).start();
-    }
-  };
-
-  const closeOverlay = () => {
+  const closeOverlay = useCallback(() => {
     Animated.timing(fadeAnim, {
       toValue: 0,
-      duration: 160,
+      duration: 180,
       useNativeDriver: true,
-    }).start(() => setIsOpen(false));
+    }).start(() => {
+      swipeOffset.setValue({ x: 0, y: 0 });
+      setIsOpen(false);
+    });
+  }, [fadeAnim, swipeOffset]);
+
+  const toggleOverlay = () => {
+    if (!landmark) return;
+    if (isOpen) {
+      closeOverlay();
+    } else {
+      openOverlay();
+    }
   };
 
-  const handleOpenAiGuide = () => {
-    if (!landmark) return;
-    navigation?.navigate('AIGuide', {
-      landmarkId: landmark.id,
-      landmarkName: landmark.name,
-      initialContext: landmark.description,
+  const openLandmarkDetails = useCallback(() => {
+    const current = landmarkRef.current;
+    if (!current) return;
+
+    Animated.parallel([
+      Animated.timing(fadeAnim, {
+        toValue: 0,
+        duration: 150,
+        useNativeDriver: true,
+      }),
+      Animated.timing(swipeOffset, {
+        toValue: { x: -45, y: 20 },
+        duration: 150,
+        useNativeDriver: true,
+      }),
+    ]).start(() => {
+      setIsOpen(false);
+      swipeOffset.setValue({ x: 0, y: 0 });
+      navigation?.navigate('AIGuide', {
+        landmarkId: String(current.id),
+        landmarkName: current.name,
+        initialContext: current.fullDescription || current.description,
+        imageUri: current.photoUrl || undefined,
+      });
     });
-  };
+  }, [fadeAnim, swipeOffset, navigation]);
 
   return (
     <View style={styles.root}>
@@ -224,15 +143,17 @@ export const ARScannerScreen: React.FC<ARScannerScreenProps> = ({ navigation }) 
         {...(Platform.OS === 'android' ? { backgroundColor: COLORS.primaryGreen } : {})}
       />
 
-      {/* Живий потік камери з Vision Camera */}
       <View style={styles.videoContainer}>
         {hasPermission && device ? (
           <Camera
+            ref={cameraRef}
             style={StyleSheet.absoluteFill}
             device={device}
-            isActive={true}
-            frameProcessor={frameProcessor}
-            pixelFormat="yuv"
+            isActive={isCameraActive}
+            photo={true}
+            onInitialized={() => setIsCameraReady(true)}
+            onStarted={() => setIsCameraReady(true)}
+            onError={(e) => setLiveFrameStatus(`Камера: ${e.message}`)}
           />
         ) : (
           <View style={styles.cameraFallback}>
@@ -245,11 +166,27 @@ export const ARScannerScreen: React.FC<ARScannerScreenProps> = ({ navigation }) 
 
       <View style={styles.topHeaderBar} />
 
-      {/* Індикатор живого потоку кадрів для перевірки */}
       <View style={styles.liveBadge} pointerEvents="none">
-        <View style={styles.liveDot} />
-        <Text style={styles.liveBadgeText}>{liveFrameStatus}</Text>
+        <View
+          style={[
+            styles.liveDot,
+            landmark ? styles.liveDotMatched : styles.liveDotScanning,
+          ]}
+        />
+        <Text style={styles.liveBadgeText} numberOfLines={1}>
+          {liveFrameStatus}
+        </Text>
       </View>
+
+      {!landmark && (
+        <View
+          pointerEvents="none"
+          style={[
+            styles.reticleRing,
+            { left: BUTTON_X - 24, top: BUTTON_Y - 24 },
+          ]}
+        />
+      )}
 
       {isOpen && (
         <TouchableOpacity
@@ -260,85 +197,43 @@ export const ARScannerScreen: React.FC<ARScannerScreenProps> = ({ navigation }) 
       )}
 
       {isOpen && landmark && (
+        <CornerArcOverlay
+          landmark={landmark}
+          confidenceBadge={confidenceBadge}
+          topOffset={TOP_BAR_HEIGHT}
+          fadeAnim={fadeAnim}
+          swipeOffset={swipeOffset}
+          onOpenDetails={openLandmarkDetails}
+        />
+      )}
+
+      {landmark && (
         <Animated.View
           style={[
-            styles.textContainer,
+            styles.markerContainer,
             {
-              bottom: SCREEN_HEIGHT - BUTTON_Y + TEXT_BOTTOM_OFFSET,
-              opacity: fadeAnim,
-              transform: [
-                {
-                  translateY: fadeAnim.interpolate({
-                    inputRange: [0, 1],
-                    outputRange: [6, 0],
-                  }),
-                },
-              ],
+              left: BUTTON_X - 19,
+              top: BUTTON_Y - 19,
+              transform: [{ scale: pinScaleAnim }],
             },
           ]}
         >
-          <View
-            style={styles.glowLayer}
-            pointerEvents="none"
-            onLayout={(e) =>
-              setGlowSize({
-                w: e.nativeEvent.layout.width,
-                h: e.nativeEvent.layout.height,
-              })
-            }
+          <TouchableOpacity
+            onPress={toggleOverlay}
+            activeOpacity={0.8}
+            style={[
+              styles.pinButton,
+              isOpen && styles.pinButtonActive,
+            ]}
           >
-            {glowSize ? <GlowRect width={glowSize.w} height={glowSize.h} /> : null}
-          </View>
-
-          <View style={styles.textContent}>
-            <View style={styles.cardHeaderRow}>
-              <Text style={styles.cardTitle} numberOfLines={1}>
-                {landmark.name}
-              </Text>
-              {landmark.buildYear ? (
-                <Text style={styles.yearText}>{landmark.buildYear} р.</Text>
-              ) : null}
-            </View>
-
-            <Text style={styles.cardDescription}>
-              {truncate(landmark.description)}{' '}
-              <Text style={styles.aiLinkText} onPress={handleOpenAiGuide}>
-                Дізнатися більше...
-              </Text>
-            </Text>
-
-            {landmark.architectureStyle ? (
-              <Text style={styles.styleText} numberOfLines={1}>
-                {landmark.architectureStyle}
-              </Text>
-            ) : null}
-          </View>
+            {scanning ? (
+              <ActivityIndicator size="small" color="#fff" />
+            ) : (
+              <SymmetricChurchIcon />
+            )}
+          </TouchableOpacity>
         </Animated.View>
       )}
-
-      <View style={[styles.markerContainer, { left: BUTTON_X - 19, top: BUTTON_Y - 19 }]}>
-        <TouchableOpacity
-          onPress={toggleOverlay}
-          activeOpacity={0.8}
-          style={[
-            styles.pinButton,
-            isOpen && styles.pinButtonActive,
-          ]}
-        >
-          {loading ? (
-            <ActivityIndicator size="small" color="#fff" />
-          ) : (
-            <View style={styles.churchIconWrapper}>
-              <View style={styles.churchCrossV} />
-              <View style={styles.churchCrossH} />
-              <View style={styles.churchDome} />
-              <View style={styles.churchBase}>
-                <View style={styles.churchDoor} />
-              </View>
-            </View>
-          )}
-        </TouchableOpacity>
-      </View>
 
       <View style={styles.footerWrapper}>
         <FooterNav
@@ -377,7 +272,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
   topHeaderBar: {
-    height: Platform.OS === 'ios' ? 44 : 24,
+    height: TOP_BAR_HEIGHT,
     backgroundColor: COLORS.primaryGreen,
     width: '100%',
     zIndex: 10,
@@ -386,10 +281,12 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: Platform.OS === 'ios' ? 54 : 34,
     left: 14,
+    right: 14,
     zIndex: 25,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(20, 35, 27, 0.72)',
+    alignSelf: 'flex-start',
+    backgroundColor: 'rgba(20, 35, 27, 0.78)',
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 12,
@@ -400,13 +297,29 @@ const styles = StyleSheet.create({
     width: 7,
     height: 7,
     borderRadius: 4,
-    backgroundColor: '#4ADE80',
     marginRight: 6,
+  },
+  liveDotMatched: {
+    backgroundColor: '#4ADE80',
+  },
+  liveDotScanning: {
+    backgroundColor: '#FBBF24',
   },
   liveBadgeText: {
     color: '#EFE3C3',
     fontSize: 11,
     fontWeight: '600',
+    flexShrink: 1,
+  },
+  reticleRing: {
+    position: 'absolute',
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    borderWidth: 1.2,
+    borderColor: 'rgba(239, 227, 195, 0.45)',
+    borderStyle: 'dashed',
+    zIndex: 20,
   },
   dismissArea: {
     position: 'absolute',
@@ -439,114 +352,6 @@ const styles = StyleSheet.create({
     borderColor: '#FFFFFF',
     backgroundColor: '#1E3328',
     transform: [{ scale: 1.08 }],
-  },
-  churchIconWrapper: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    width: 20,
-    height: 20,
-  },
-  churchCrossV: {
-    width: 1.6,
-    height: 4,
-    backgroundColor: '#FFFFFF',
-  },
-  churchCrossH: {
-    position: 'absolute',
-    top: 1.2,
-    width: 4.5,
-    height: 1.4,
-    backgroundColor: '#FFFFFF',
-  },
-  churchDome: {
-    width: 9,
-    height: 6,
-    borderTopLeftRadius: 5,
-    borderTopRightRadius: 5,
-    backgroundColor: '#FFFFFF',
-    marginTop: 0.5,
-  },
-  churchBase: {
-    width: 13,
-    height: 7.5,
-    backgroundColor: '#FFFFFF',
-    borderTopLeftRadius: 1,
-    borderTopRightRadius: 1,
-    alignItems: 'center',
-    justifyContent: 'flex-end',
-  },
-  churchDoor: {
-    width: 4,
-    height: 4.5,
-    backgroundColor: COLORS.primaryGreen,
-    borderTopLeftRadius: 2,
-    borderTopRightRadius: 2,
-  },
-  textContainer: {
-    position: 'absolute',
-    alignSelf: 'center',
-    width: '68%',
-    maxWidth: 225,
-    zIndex: 30,
-  },
-  glowLayer: {
-    position: 'absolute',
-    top: -GLOW_SPREAD_Y,
-    bottom: -GLOW_SPREAD_Y,
-    left: -GLOW_SPREAD_X,
-    right: -GLOW_SPREAD_X,
-  },
-  textContent: {
-    width: '100%',
-    paddingHorizontal: 8,
-    paddingVertical: 6,
-  },
-  cardHeaderRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 2,
-  },
-  cardTitle: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#FFFFFF',
-    textShadowColor: 'rgba(0, 0, 0, 0.95)',
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 4,
-    flex: 1,
-    marginRight: 6,
-  },
-  yearText: {
-    fontSize: 10,
-    color: '#E0A96D',
-    fontWeight: '700',
-    textShadowColor: 'rgba(0, 0, 0, 0.9)',
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 3,
-  },
-  cardDescription: {
-    fontSize: 11,
-    color: '#F0F0F0',
-    lineHeight: 14,
-    marginBottom: 4,
-    textShadowColor: 'rgba(0, 0, 0, 0.9)',
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 4,
-  },
-  styleText: {
-    fontSize: 9.5,
-    color: '#C5D0C9',
-    textShadowColor: 'rgba(0, 0, 0, 0.9)',
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 3,
-  },
-  aiLinkText: {
-    color: '#FFD39B',
-    fontWeight: '700',
-    textShadowColor: 'rgba(0, 0, 0, 0.9)',
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 4,
   },
   footerWrapper: {
     position: 'absolute',

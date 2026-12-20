@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
   View,
   Text,
@@ -7,13 +7,42 @@ import {
   StatusBar,
   Platform,
   TouchableOpacity,
+  PermissionsAndroid,
+  ActivityIndicator,
+  Keyboard,
 } from 'react-native';
-import MapView, { Marker, PROVIDER_GOOGLE } from 'react-native-maps';
-import { HeaderWithFilter } from '../../../shared/components/HeaderWithFilter';
-import { FooterNav } from '../../../shared/components/FooterNav';
-import { RouteCard, RouteItem } from '../components/RouteCard';
+import MapView, { Marker, Polyline, PROVIDER_GOOGLE } from 'react-native-maps';
+
+import { HeaderWithFilter } from '../../../shared/components/layout/HeaderWithFilter';
+import { FooterNav } from '../../../shared/components/layout/FooterNav';
 import { COLORS } from '../../../shared/constants/theme';
 import { useTheme } from '../../../shared/context/ThemeContext';
+import { useAuth } from '../../../shared/context/AuthContext';
+import { useRoutes } from '../../../shared/context/RoutesContext';
+import { Coordinates, Landmark } from '../../../shared/types/landmark.types';
+
+import { fetchNearbyLandmarksApi } from '../api/routesApi';
+import { RouteCard } from '../components/RouteCard';
+import { EditRouteModal } from '../components/EditRouteModal';
+import { RouteSchemeModal } from '../components/RouteSchemeModal';
+import { MapFilterModal } from '../components/MapFilterModal';
+import {
+  StarIcon,
+  InfoBadgeIcon,
+  TrashBinIcon,
+} from '../components/MapIcons';
+import { useWalkingRoute } from '../hooks/useWalkingRoute';
+import { useSavedRoutes } from '../hooks/useSavedRoutes';
+import { RouteItem } from '../types/route.types';
+import {
+  buildPresetRoutes,
+  extractLandmarkTags,
+  getNextRouteNumber,
+  isSameWaypoints,
+  LandmarkWithMeta,
+} from '../utils/routeCalculations';
+
+export type BackendLandmark = Landmark;
 
 const LVIV_INITIAL_REGION = {
   latitude: 49.842957,
@@ -22,62 +51,293 @@ const LVIV_INITIAL_REGION = {
   longitudeDelta: 0.015,
 };
 
-const LVIV_ROUTES: RouteItem[] = [
-  {
-    id: '1',
-    title: 'Historic Downtown Walk',
-    distance: '2.33 km',
-    duration: '35 min',
-    rating: '4.9',
-    imageUrl:
-      'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcT_yGuOXzdFdT0u1emI3lPiX0zK26AyKB6uvGPdY2Fgqg&s=10',
-  },
-  {
-    id: '2',
-    title: 'Austrian Lviv & Architecture',
-    distance: '3.10 km',
-    duration: '50 min',
-    rating: '4.8',
-    imageUrl:
-      'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTVKVP_YLSt9TUHMAnhFRvvs9b8LwStkJ32BQg9iMsLhA&s=10',
-  },
-  {
-    id: '3',
-    title: 'High Castle Hill Climb',
-    distance: '1.80 km',
-    duration: '40 min',
-    rating: '4.7',
-    imageUrl:
-      'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTFrLZVZGZTinrbwhDEcxf_WaON13v_020Vfq_7cfUe3g&s=10',
-  },
-  {
-    id: '4',
-    title: 'Secret Courtyards & Passages',
-    distance: '1.50 km',
-    duration: '30 min',
-    rating: '4.9',
-    imageUrl:
-      'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQKF12qSB9qloio621ayPXGdRFM3NddY-HNKKzB7b4h9Q&s=10',
-  },
-  {
-    id: '5',
-    title: 'Lychakiv Necropolis Trail',
-    distance: '2.70 km',
-    duration: '1 h 10 min',
-    rating: '4.8',
-    imageUrl:
-      'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRt5dbcrpMPU_zxvcU_LhP7bqK6tmkduUl4vsdt_MvslA&s=10',
-  },
-];
-
 interface MapScreenProps {
   navigation?: any;
 }
 
 export const MapScreen: React.FC<MapScreenProps> = ({ navigation }) => {
   const { colors, themeMode } = useTheme();
+  const isDark = themeMode === 'dark';
+  const { token, user } = useAuth();
+  const isAuthenticated = Boolean(user && token);
+
+  const {
+    pickedRoutes,
+    setPickedRoutes,
+    customWaypoints,
+    setCustomWaypoints,
+    isOptimalMode,
+    setIsOptimalMode,
+  } = useRoutes();
+
   const [searchQuery, setSearchQuery] = useState('');
   const [isRoutesOpen, setIsRoutesOpen] = useState(false);
+  const [isSavedOpen, setIsSavedOpen] = useState(false);
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
+
+  const [landmarks, setLandmarks] = useState<LandmarkWithMeta[]>([]);
+  const [isLoadingLandmarks, setIsLoadingLandmarks] = useState(false);
+  const [userLocation, setUserLocation] = useState<Coordinates | null>(null);
+
+  const [editingRoute, setEditingRoute] = useState<RouteItem | null>(null);
+  const [editingTitle, setEditingTitle] = useState('');
+  const [inspectingRoute, setInspectingRoute] = useState<RouteItem | null>(null);
+
+  const [isFilterOpen, setIsFilterOpen] = useState(false);
+  const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
+  const [onlySelectedOnMap, setOnlySelectedOnMap] = useState(false);
+
+  const mapRef = useRef<MapView>(null);
+
+  const fitMapToCoordinates = useCallback((coords: Coordinates[]) => {
+    mapRef.current?.fitToCoordinates(coords, {
+      edgePadding: { top: 80, right: 40, bottom: 145, left: 40 },
+      animated: true,
+    });
+  }, []);
+
+  const {
+    routeStats,
+    setRouteStats,
+    routeCoordinates,
+    clearRouteData,
+  } = useWalkingRoute({
+    waypoints: customWaypoints,
+    userLocation,
+    isOptimalMode,
+    onRouteReady: fitMapToCoordinates,
+  });
+
+  const handleCloseSavedDropdown = useCallback(() => {
+    setIsSavedOpen(false);
+  }, []);
+
+  const {
+    savedRoutes,
+    isLoadingSaved,
+    isRouteBookmarked,
+    persistRouteToAccount,
+    deleteBookmarkedRoute,
+  } = useSavedRoutes(token, handleCloseSavedDropdown);
+
+  const availableCategories = useMemo(() => {
+    const set = new Set<string>();
+    landmarks.forEach((item) => {
+      extractLandmarkTags(item).forEach((tag) => set.add(tag));
+    });
+    return Array.from(set);
+  }, [landmarks]);
+
+  const activeFilterCount = selectedCategories.length + (onlySelectedOnMap ? 1 : 0);
+
+  const toggleCategoryFilter = (cat: string) => {
+    setSelectedCategories((prev) =>
+      prev.includes(cat) ? prev.filter((c) => c !== cat) : [...prev, cat]
+    );
+  };
+
+  const resetFilters = () => {
+    setSelectedCategories([]);
+    setOnlySelectedOnMap(false);
+  };
+
+  const suggestedRoutes = useMemo(() => {
+    const presets = buildPresetRoutes(landmarks);
+
+    return presets.filter((route) => {
+      const q = searchQuery.trim().toLowerCase();
+      const matchesSearch =
+        !q ||
+        route.title.toLowerCase().includes(q) ||
+        route.waypoints?.some((wp) => wp.name.toLowerCase().includes(q));
+
+      const matchesCategory =
+        selectedCategories.length === 0 ||
+        route.waypoints?.some((wp) => {
+          const wpTags = extractLandmarkTags(wp as LandmarkWithMeta);
+          return selectedCategories.some((cat) => wpTags.includes(cat));
+        });
+
+      return matchesSearch && matchesCategory;
+    });
+  }, [landmarks, searchQuery, selectedCategories]);
+
+  useEffect(() => {
+    const initLocationAndData = async () => {
+      if (Platform.OS === 'android') {
+        await PermissionsAndroid.request(
+          PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION
+        );
+      }
+
+      try {
+        setIsLoadingLandmarks(true);
+        const data = await fetchNearbyLandmarksApi(
+          LVIV_INITIAL_REGION.latitude,
+          LVIV_INITIAL_REGION.longitude,
+          3000
+        );
+        setLandmarks(data);
+      } catch (error) {
+        console.error('Не вдалося завантажити пам’ятки:', error);
+      } finally {
+        setIsLoadingLandmarks(false);
+      }
+    };
+
+    initLocationAndData();
+  }, []);
+
+  const toggleWaypoint = (landmark: LandmarkWithMeta) => {
+    setCustomWaypoints((prev) => {
+      const exists = prev.some((item) => item.id === landmark.id);
+      if (exists) {
+        const updated = prev.filter((item) => item.id !== landmark.id);
+        if (updated.length === 0) setRouteStats(null);
+        return updated;
+      }
+      return [...prev, landmark];
+    });
+  };
+
+  const clearCustomRoute = () => {
+    setCustomWaypoints([]);
+    clearRouteData();
+  };
+
+  const matchedPickedRoute = useMemo(
+    () =>
+      customWaypoints.length > 0
+        ? pickedRoutes.find((r) => isSameWaypoints(r.waypoints, customWaypoints))
+        : undefined,
+    [pickedRoutes, customWaypoints]
+  );
+
+  const matchedSavedRoute = useMemo(
+    () =>
+      customWaypoints.length > 0
+        ? savedRoutes.find((r) => isSameWaypoints(r.waypoints, customWaypoints))
+        : undefined,
+    [savedRoutes, customWaypoints]
+  );
+
+  const isCurrentRouteSaved = Boolean(matchedPickedRoute);
+  const isCurrentRouteBookmarked = Boolean(matchedSavedRoute);
+
+  const activeRouteTitle = useMemo(() => {
+    if (customWaypoints.length === 0) return '';
+    if (matchedSavedRoute) return matchedSavedRoute.title;
+    if (matchedPickedRoute) return matchedPickedRoute.title;
+    if (customWaypoints.length === 1) return customWaypoints[0].name;
+    return `${customWaypoints[0].name} → ${customWaypoints[customWaypoints.length - 1].name}`;
+  }, [customWaypoints, matchedSavedRoute, matchedPickedRoute]);
+
+  const handleSaveCustomRoute = () => {
+    if (customWaypoints.length === 0 || isCurrentRouteSaved) return;
+
+    const distanceStr = routeStats ? `${routeStats.distance.toFixed(1)} км` : '—';
+    const durationStr = routeStats ? `${Math.round(routeStats.duration)} хв` : '—';
+
+    setPickedRoutes((prev) => {
+      const nextNum = getNextRouteNumber(prev);
+      const newRoute: RouteItem = {
+        id: `custom-${Date.now()}`,
+        title: `Маршрут №${nextNum}`,
+        distance: distanceStr,
+        duration: durationStr,
+        waypoints: [...customWaypoints],
+        isPreset: false,
+      };
+      return [newRoute, ...prev];
+    });
+    setIsSavedOpen(false);
+    setIsRoutesOpen(true);
+  };
+
+  const handleSaveCurrentCustomToAccount = async () => {
+    if (!isAuthenticated || customWaypoints.length === 0 || isCurrentRouteBookmarked) return;
+
+    const distanceStr = routeStats ? `${routeStats.distance.toFixed(1)} км` : '—';
+    const durationStr = routeStats ? `${Math.round(routeStats.duration)} хв` : '—';
+    const nextNum = getNextRouteNumber([...savedRoutes, ...pickedRoutes]);
+
+    const routeToSave: RouteItem = {
+      id: matchedPickedRoute ? matchedPickedRoute.id : `saved-${Date.now()}`,
+      title: matchedPickedRoute ? matchedPickedRoute.title : `Маршрут №${nextNum}`,
+      distance: distanceStr,
+      duration: durationStr,
+      waypoints: [...customWaypoints],
+      isPreset: Boolean(matchedPickedRoute?.isPreset),
+    };
+
+    await persistRouteToAccount(routeToSave);
+    setIsRoutesOpen(false);
+    setIsSavedOpen(true);
+  };
+
+  const handlePickSuggestedRoute = (route: RouteItem) => {
+    if (!route.waypoints || route.waypoints.length === 0) return;
+
+    setCustomWaypoints(route.waypoints);
+    setPickedRoutes((prev) => {
+      const alreadyExists = prev.some((r) => r.id === route.id);
+      if (alreadyExists) return prev;
+      return [{ ...route }, ...prev];
+    });
+    setIsSearchOpen(false);
+    setIsSavedOpen(false);
+    setIsRoutesOpen(true);
+    Keyboard.dismiss();
+  };
+
+  const handleSelectSavedRoute = (route: RouteItem) => {
+    if (route.waypoints && route.waypoints.length > 0) {
+      setCustomWaypoints(route.waypoints);
+      setIsRoutesOpen(false);
+      setIsSavedOpen(false);
+    }
+  };
+
+  const handleOpenEditRoute = (route: RouteItem) => {
+    setEditingRoute(route);
+    setEditingTitle(route.title);
+  };
+
+  const handleConfirmEditTitle = () => {
+    if (!editingRoute) return;
+    const trimmed = editingTitle.trim();
+    if (!trimmed) return;
+
+    setPickedRoutes((prev) =>
+      prev.map((item) => (item.id === editingRoute.id ? { ...item, title: trimmed } : item))
+    );
+    setEditingRoute(null);
+    setEditingTitle('');
+  };
+
+  const handleDeletePickedRoute = (id: string) => {
+    setPickedRoutes((prev) => prev.filter((item) => item.id !== id));
+  };
+
+  const filteredLandmarks = landmarks.filter((item) => {
+    const matchesSearch =
+      item.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      (item.category && item.category.toLowerCase().includes(searchQuery.toLowerCase()));
+
+    const itemTags = extractLandmarkTags(item);
+    const matchesCategory =
+      selectedCategories.length === 0 ||
+      selectedCategories.some((cat) => itemTags.includes(cat));
+
+    const matchesSelectedOnly =
+      !onlySelectedOnMap || customWaypoints.some((wp) => wp.id === item.id);
+
+    return matchesSearch && matchesCategory && matchesSelectedOnly;
+  });
+
+  const barBg = isDark ? 'rgba(19, 42, 30, 0.96)' : 'rgba(245, 240, 225, 0.97)';
+  const barTitleColor = isDark ? '#F5F0E1' : COLORS.buttonBrown;
+  const barSubColor = isDark ? '#B9C4BC' : '#5A4A3A';
 
   return (
     <View style={[styles.root, { backgroundColor: colors.background }]}>
@@ -87,58 +347,422 @@ export const MapScreen: React.FC<MapScreenProps> = ({ navigation }) => {
       />
       <HeaderWithFilter
         searchQuery={searchQuery}
-        onSearchChange={setSearchQuery}
+        onSearchChange={(text) => {
+          setSearchQuery(text);
+          if (!isSearchOpen) setIsSearchOpen(true);
+        }}
         placeholder="Search sites, routes, or areas..."
+        onFocus={() => {
+          setIsSearchOpen(true);
+          setIsRoutesOpen(false);
+          setIsSavedOpen(false);
+        }}
+        onFilterPress={() => {
+          setIsFilterOpen(true);
+          setIsSearchOpen(false);
+          setIsRoutesOpen(false);
+          setIsSavedOpen(false);
+        }}
+        activeFilterCount={activeFilterCount}
       />
+
       <View style={styles.body}>
+        {isSearchOpen && (
+          <View
+            style={[
+              styles.searchDropdown,
+              {
+                backgroundColor: isDark
+                  ? 'rgba(15, 33, 24, 0.98)'
+                  : 'rgba(245, 240, 225, 0.98)',
+              },
+            ]}
+          >
+            <View style={styles.searchDropdownHeader}>
+              <Text style={styles.searchDropdownTitle}>Рекомендовані маршрути</Text>
+              <TouchableOpacity
+                onPress={() => {
+                  setIsSearchOpen(false);
+                  Keyboard.dismiss();
+                }}
+              >
+                <Text style={styles.closeSearchText}>✕ Закрити</Text>
+              </TouchableOpacity>
+            </View>
+            <FlatList
+              data={suggestedRoutes}
+              keyboardShouldPersistTaps="handled"
+              renderItem={({ item }) => (
+                <RouteCard
+                  item={item}
+                  onPress={handlePickSuggestedRoute}
+                  onInspect={(route) => {
+                    setIsSearchOpen(false);
+                    Keyboard.dismiss();
+                    setInspectingRoute(route);
+                  }}
+                  onSaveBookmark={isAuthenticated ? persistRouteToAccount : undefined}
+                  isBookmarked={isAuthenticated ? isRouteBookmarked(item) : false}
+                />
+              )}
+              keyExtractor={(item) => item.id}
+              contentContainerStyle={styles.routesList}
+            />
+          </View>
+        )}
+
         <View style={styles.mapContainer}>
           <MapView
-            provider={Platform.OS === 'android' ? PROVIDER_GOOGLE : undefined}
+            ref={mapRef}
+            provider={PROVIDER_GOOGLE}
             style={styles.mapImage}
             initialRegion={LVIV_INITIAL_REGION}
             showsUserLocation={true}
+            showsMyLocationButton={true}
             showsCompass={false}
+            onUserLocationChange={(event) => {
+              const coord = event.nativeEvent.coordinate;
+              if (coord) {
+                setUserLocation({
+                  latitude: coord.latitude,
+                  longitude: coord.longitude,
+                });
+              }
+            }}
           >
-            <Marker
-              coordinate={{ latitude: 49.8419, longitude: 24.0297 }}
-              title="Площа Ринок"
-            />
+            {filteredLandmarks.map((landmark) => {
+              const selectedIndex = customWaypoints.findIndex((w) => w.id === landmark.id);
+              const isSelected = selectedIndex !== -1;
+
+              return (
+                <Marker
+                  key={landmark.id.toString()}
+                  coordinate={{
+                    latitude: landmark.latitude,
+                    longitude: landmark.longitude,
+                  }}
+                  title={
+                    isSelected
+                      ? `#${selectedIndex + 1}: ${landmark.name}`
+                      : `${landmark.name}${landmark.buildYear ? ` (${landmark.buildYear})` : ''}`
+                  }
+                  description={landmark.description}
+                  pinColor={isSelected ? '#2E7D32' : '#B8860B'}
+                  onPress={() => toggleWaypoint(landmark)}
+                />
+              );
+            })}
+
+            {routeCoordinates.length > 0 && (
+              <Polyline
+                coordinates={routeCoordinates}
+                strokeWidth={5}
+                strokeColor="#FF9800"
+                zIndex={5}
+              />
+            )}
           </MapView>
 
-          {/* Кнопка PICKED ROUTES */}
-          <TouchableOpacity
-            style={styles.routesHeader}
-            activeOpacity={0.85}
-            onPress={() => setIsRoutesOpen((prev) => !prev)}
-          >
-            <Text style={styles.routesTitle}>PICKED ROUTES</Text>
-            <Text style={styles.arrowIcon}>{isRoutesOpen ? '▲' : '▼'}</Text>
-          </TouchableOpacity>
+          {isLoadingLandmarks && (
+            <View style={styles.loaderBadge}>
+              <ActivityIndicator size="small" color={COLORS.buttonBrown} />
+              <Text style={styles.loaderText}>Завантаження пам'яток...</Text>
+            </View>
+          )}
 
-          {/* Випадаючий список маршрутів */}
+          <View style={styles.routesHeader}>
+            <TouchableOpacity
+              style={styles.routesHeaderMainBtn}
+              activeOpacity={0.85}
+              onPress={() => {
+                setIsRoutesOpen((prev) => !prev);
+                setIsSavedOpen(false);
+                setIsSearchOpen(false);
+              }}
+            >
+              <Text style={styles.routesTitle}>PICKED ROUTES</Text>
+              <Text style={styles.arrowIcon}>{isRoutesOpen ? '▲' : '▼'}</Text>
+            </TouchableOpacity>
+
+            {isAuthenticated && (
+              <TouchableOpacity
+                style={[styles.bookmarkTabBtn, isSavedOpen && styles.bookmarkTabBtnActive]}
+                activeOpacity={0.85}
+                onPress={() => {
+                  setIsSavedOpen((prev) => !prev);
+                  setIsRoutesOpen(false);
+                  setIsSearchOpen(false);
+                }}
+                accessibilityLabel="Збережені маршрути"
+              >
+                <StarIcon
+                  color={isSavedOpen ? '#D4AF37' : '#F5F0E1'}
+                  size={18}
+                  filled={isSavedOpen || savedRoutes.length > 0}
+                />
+              </TouchableOpacity>
+            )}
+          </View>
+
           {isRoutesOpen && (
             <View
               style={[
                 styles.dropdownContainer,
                 {
-                  backgroundColor:
-                    themeMode === 'dark'
-                      ? 'rgba(15, 33, 24, 0.96)'
-                      : 'rgba(245, 240, 225, 0.96)',
+                  backgroundColor: isDark
+                    ? 'rgba(15, 33, 24, 0.96)'
+                    : 'rgba(245, 240, 225, 0.96)',
                 },
               ]}
             >
               <FlatList
-                data={LVIV_ROUTES}
-                renderItem={({ item }) => <RouteCard item={item} />}
+                data={pickedRoutes}
+                renderItem={({ item }) => (
+                  <RouteCard
+                    item={item}
+                    onPress={handleSelectSavedRoute}
+                    onInspect={(route) => {
+                      setIsRoutesOpen(false);
+                      setInspectingRoute(route);
+                    }}
+                    onSaveBookmark={isAuthenticated ? persistRouteToAccount : undefined}
+                    isBookmarked={isAuthenticated ? isRouteBookmarked(item) : false}
+                    onEdit={handleOpenEditRoute}
+                    onDelete={handleDeletePickedRoute}
+                  />
+                )}
                 keyExtractor={(item) => item.id}
                 contentContainerStyle={styles.routesList}
                 showsVerticalScrollIndicator={true}
+                ListEmptyComponent={
+                  <Text
+                    style={{
+                      textAlign: 'center',
+                      color: colors.textSecondary,
+                      paddingVertical: 14,
+                      fontSize: 13,
+                    }}
+                  >
+                    Маршрутів ще не обрано!
+                  </Text>
+                }
               />
+            </View>
+          )}
+
+          {isAuthenticated && isSavedOpen && (
+            <View
+              style={[
+                styles.dropdownContainer,
+                {
+                  backgroundColor: isDark
+                    ? 'rgba(15, 33, 24, 0.96)'
+                    : 'rgba(245, 240, 225, 0.96)',
+                },
+              ]}
+            >
+              <Text style={styles.savedDropdownLabel}>Збережені маршрути</Text>
+              {isLoadingSaved ? (
+                <ActivityIndicator
+                  size="small"
+                  color={COLORS.buttonBrown}
+                  style={{ paddingVertical: 14 }}
+                />
+              ) : (
+                <FlatList
+                  data={savedRoutes}
+                  renderItem={({ item }) => (
+                    <RouteCard
+                      item={item}
+                      onPress={handleSelectSavedRoute}
+                      onInspect={(route) => {
+                        setIsSavedOpen(false);
+                        setInspectingRoute(route);
+                      }}
+                      onDelete={deleteBookmarkedRoute}
+                    />
+                  )}
+                  keyExtractor={(item) => item.id}
+                  contentContainerStyle={styles.routesList}
+                  showsVerticalScrollIndicator={true}
+                  ListEmptyComponent={
+                    <Text
+                      style={{
+                        textAlign: 'center',
+                        color: colors.textSecondary,
+                        paddingVertical: 14,
+                        fontSize: 13,
+                      }}
+                    >
+                      Збережених маршрутів ще немає!
+                    </Text>
+                  }
+                />
+              )}
+            </View>
+          )}
+
+          {customWaypoints.length > 0 && (
+            <View style={[styles.customRouteBar, { backgroundColor: barBg }]}>
+              <View style={styles.customRouteTopRow}>
+                <TouchableOpacity
+                  style={styles.customRouteHeaderLeft}
+                  activeOpacity={0.75}
+                  onPress={() =>
+                    setInspectingRoute({
+                      id: 'current-preview',
+                      title: activeRouteTitle,
+                      distance: routeStats ? `${routeStats.distance.toFixed(1)} км` : '—',
+                      duration: routeStats ? `${Math.round(routeStats.duration)} хв` : '—',
+                      waypoints: customWaypoints,
+                    })
+                  }
+                >
+                  <Text
+                    style={[styles.customRouteTitle, { color: barTitleColor }]}
+                    numberOfLines={1}
+                  >
+                    {activeRouteTitle}
+                  </Text>
+                  <View style={styles.pointsPill}>
+                    <Text style={styles.pointsPillText}>{customWaypoints.length} т.</Text>
+                  </View>
+                  {routeStats && (
+                    <Text style={[styles.customRouteSub, { color: barSubColor }]}>
+                      {routeStats.distance.toFixed(1)} км • {Math.round(routeStats.duration)} хв
+                    </Text>
+                  )}
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={styles.infoIconBtn}
+                  onPress={() =>
+                    setInspectingRoute({
+                      id: 'current-preview',
+                      title: activeRouteTitle,
+                      distance: routeStats ? `${routeStats.distance.toFixed(1)} км` : '—',
+                      duration: routeStats ? `${Math.round(routeStats.duration)} хв` : '—',
+                      waypoints: customWaypoints,
+                    })
+                  }
+                  hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                  accessibilityLabel="Схема поточного маршруту"
+                >
+                  <InfoBadgeIcon color={isDark ? '#D4AF37' : COLORS.buttonBrown} size={20} />
+                </TouchableOpacity>
+              </View>
+
+              <View style={styles.customRouteBottomRow}>
+                {customWaypoints.length >= 2 ? (
+                  <TouchableOpacity
+                    style={styles.optimalToggle}
+                    activeOpacity={0.8}
+                    onPress={() => setIsOptimalMode((prev) => !prev)}
+                  >
+                    <View
+                      style={[
+                        styles.customCheckbox,
+                        isOptimalMode && styles.customCheckboxChecked,
+                      ]}
+                    >
+                      {isOptimalMode && <View style={styles.customCheckboxDot} />}
+                    </View>
+                    <Text style={[styles.optimalToggleText, { color: barSubColor }]}>
+                      Оптимальний
+                    </Text>
+                  </TouchableOpacity>
+                ) : (
+                  <Text style={[styles.hintText, { color: barSubColor }]}>
+                    Оберіть ще локацію
+                  </Text>
+                )}
+
+                <View style={styles.routeActions}>
+                  {isAuthenticated && (
+                    <TouchableOpacity
+                      style={[
+                        styles.iconActionBtn,
+                        isCurrentRouteBookmarked && styles.iconActionBtnActive,
+                      ]}
+                      onPress={handleSaveCurrentCustomToAccount}
+                      disabled={isCurrentRouteBookmarked}
+                      accessibilityLabel="Зберегти в акаунт"
+                    >
+                      <StarIcon
+                        color={
+                          isCurrentRouteBookmarked
+                            ? '#D4AF37'
+                            : isDark
+                              ? '#E6DEC8'
+                              : COLORS.buttonBrown
+                        }
+                        size={17}
+                        filled={isCurrentRouteBookmarked}
+                      />
+                    </TouchableOpacity>
+                  )}
+
+                  <TouchableOpacity
+                    style={[
+                      styles.selectBtn,
+                      (!routeStats || isCurrentRouteSaved) && styles.selectBtnDisabled,
+                    ]}
+                    onPress={handleSaveCustomRoute}
+                    disabled={!routeStats || isCurrentRouteSaved}
+                  >
+                    <Text style={styles.clearBtnText}>
+                      {isCurrentRouteSaved ? 'Обрано' : 'Обрати'}
+                    </Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={styles.trashBtn}
+                    onPress={clearCustomRoute}
+                    accessibilityLabel="Очистити маршрут"
+                  >
+                    <TrashBinIcon color={isDark ? '#E09A92' : '#9E473E'} size={15} />
+                  </TouchableOpacity>
+                </View>
+              </View>
             </View>
           )}
         </View>
       </View>
+
+      <EditRouteModal
+        visible={Boolean(editingRoute)}
+        title={editingTitle}
+        onChangeTitle={setEditingTitle}
+        onClose={() => setEditingRoute(null)}
+        onConfirm={handleConfirmEditTitle}
+      />
+
+      <RouteSchemeModal
+        route={inspectingRoute}
+        onClose={() => setInspectingRoute(null)}
+        onApplyRoute={(route) => {
+          if (route.id !== 'current-preview') {
+            if (route.isPreset) {
+              handlePickSuggestedRoute(route);
+            } else {
+              handleSelectSavedRoute(route);
+            }
+          }
+        }}
+      />
+
+      <MapFilterModal
+        visible={isFilterOpen}
+        activeFilterCount={activeFilterCount}
+        onlySelectedOnMap={onlySelectedOnMap}
+        availableCategories={availableCategories}
+        selectedCategories={selectedCategories}
+        onToggleOnlySelected={() => setOnlySelectedOnMap((prev) => !prev)}
+        onToggleCategory={toggleCategoryFilter}
+        onReset={resetFilters}
+        onClose={() => setIsFilterOpen(false)}
+      />
+
       <FooterNav
         navigation={navigation}
         rightTabLabel="SITES"
@@ -159,16 +783,49 @@ const styles = StyleSheet.create({
     paddingTop: 14,
     paddingBottom: 10,
   },
+  searchDropdown: {
+    position: 'absolute',
+    top: 6,
+    left: 16,
+    right: 16,
+    maxHeight: 280,
+    borderWidth: 1.5,
+    borderColor: COLORS.borderBronze,
+    borderRadius: 14,
+    padding: 10,
+    zIndex: 25,
+    elevation: 16,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+  },
+  searchDropdownHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 8,
+    paddingHorizontal: 4,
+  },
+  searchDropdownTitle: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: COLORS.buttonBrown,
+    textTransform: 'uppercase',
+    letterSpacing: 0.6,
+  },
+  closeSearchText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.buttonBrown,
+  },
   mapContainer: {
     flex: 1,
     borderWidth: 1.5,
     borderColor: COLORS.borderBronze,
     borderRadius: 16,
     position: 'relative',
-    borderTopLeftRadius: 16,
-    borderTopRightRadius: 16,
-    borderBottomLeftRadius: 16,
-    borderBottomRightRadius: 16,
+    overflow: 'hidden',
   },
   mapImage: {
     width: '100%',
@@ -180,11 +837,9 @@ const styles = StyleSheet.create({
     top: 0,
     left: 0,
     right: 0,
-    backgroundColor: COLORS.buttonBrown,
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 12,
-    paddingHorizontal: 20,
+    backgroundColor: COLORS.buttonBrown,
     borderTopLeftRadius: 14,
     borderTopRightRadius: 14,
     borderBottomWidth: 2,
@@ -196,6 +851,14 @@ const styles = StyleSheet.create({
     shadowRadius: 7,
     elevation: 10,
   },
+  routesHeaderMainBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 12,
+    paddingHorizontal: 20,
+  },
   routesTitle: {
     fontSize: 17,
     fontWeight: '800',
@@ -205,10 +868,30 @@ const styles = StyleSheet.create({
   },
   arrowIcon: {
     position: 'absolute',
-    right: 16,
+    right: 12,
     color: COLORS.white,
     fontSize: 12,
     fontWeight: 'bold',
+  },
+  bookmarkTabBtn: {
+    width: 44,
+    height: 44,
+    borderLeftWidth: 1,
+    borderLeftColor: 'rgba(255, 255, 255, 0.22)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  bookmarkTabBtnActive: {
+    backgroundColor: 'rgba(19, 42, 30, 0.35)',
+  },
+  savedDropdownLabel: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: COLORS.buttonBrown,
+    textTransform: 'uppercase',
+    letterSpacing: 0.6,
+    marginBottom: 8,
+    paddingHorizontal: 4,
   },
   dropdownContainer: {
     position: 'absolute',
@@ -232,5 +915,167 @@ const styles = StyleSheet.create({
   },
   routesList: {
     gap: 10,
+  },
+  loaderBadge: {
+    position: 'absolute',
+    top: 56,
+    alignSelf: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(245, 240, 225, 0.95)',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: COLORS.borderBronze,
+    gap: 8,
+    elevation: 5,
+  },
+  loaderText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: COLORS.buttonBrown,
+  },
+  customRouteBar: {
+    position: 'absolute',
+    bottom: 10,
+    left: 10,
+    right: 10,
+    borderWidth: 1.5,
+    borderColor: COLORS.borderBronze,
+    borderRadius: 14,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    elevation: 8,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.28,
+    shadowRadius: 6,
+    gap: 9,
+  },
+  customRouteTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  customRouteHeaderLeft: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 7,
+  },
+  customRouteTitle: {
+    fontSize: 14.5,
+    fontWeight: '800',
+    maxWidth: '62%',
+  },
+  pointsPill: {
+    backgroundColor: 'rgba(139, 90, 43, 0.2)',
+    borderWidth: 1,
+    borderColor: COLORS.borderBronze,
+    borderRadius: 6,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+  },
+  pointsPillText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#D4AF37',
+  },
+  customRouteSub: {
+    fontSize: 12.5,
+    fontWeight: '600',
+  },
+  infoIconBtn: {
+    paddingLeft: 8,
+  },
+  customRouteBottomRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(139, 90, 43, 0.22)',
+    paddingTop: 8,
+  },
+  optimalToggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+  },
+  customCheckbox: {
+    width: 17,
+    height: 17,
+    borderRadius: 5,
+    borderWidth: 1.5,
+    borderColor: COLORS.borderBronze,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'transparent',
+  },
+  customCheckboxChecked: {
+    backgroundColor: COLORS.buttonBrown,
+    borderColor: '#D4AF37',
+  },
+  customCheckboxDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 2,
+    backgroundColor: '#F5F0E1',
+  },
+  optimalToggleText: {
+    fontSize: 12.5,
+    fontWeight: '600',
+  },
+  hintText: {
+    fontSize: 12,
+    fontStyle: 'italic',
+  },
+  routeActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  iconActionBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 9,
+    borderWidth: 1,
+    borderColor: COLORS.borderBronze,
+    backgroundColor: 'rgba(139, 90, 43, 0.14)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  iconActionBtnActive: {
+    borderColor: '#D4AF37',
+    backgroundColor: 'rgba(212, 175, 55, 0.16)',
+  },
+  selectBtn: {
+    backgroundColor: COLORS.buttonBrown,
+    height: 34,
+    paddingHorizontal: 13,
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: 'rgba(212, 175, 55, 0.45)',
+  },
+  selectBtnDisabled: {
+    opacity: 0.55,
+  },
+  clearBtnText: {
+    color: COLORS.white,
+    fontSize: 12.5,
+    fontWeight: '700',
+  },
+  trashBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 9,
+    borderWidth: 1,
+    borderColor: 'rgba(169, 68, 66, 0.55)',
+    backgroundColor: 'rgba(169, 68, 66, 0.14)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

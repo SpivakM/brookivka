@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   View,
   StyleSheet,
@@ -9,45 +9,48 @@ import {
   Text,
   TouchableOpacity,
 } from 'react-native';
-import { HeaderWithFilter } from '../../../shared/components/HeaderWithFilter';
-import { FooterNav } from '../../../shared/components/FooterNav';
-import { LandmarkCard, Landmark } from '../components/LandmarkCard';
+import { HeaderWithFilter } from '../../../shared/components/layout/HeaderWithFilter';
+import { FooterNav } from '../../../shared/components/layout/FooterNav';
 import { COLORS } from '../../../shared/constants/theme';
-import { API_BASE_URL } from '../../../shared/constants/apiConfig';
 import { useTheme } from '../../../shared/context/ThemeContext';
 import { useAlert } from '../../../shared/context/AlertContext';
+import { Landmark } from '../types/landmark.types';
+import { fetchNearbyLandmarks } from '../api/landmarksApi';
+import { LandmarkCard } from '../components/LandmarkCard';
+import { LandmarkDetailModal } from '../components/LandmarkDetailModal';
+import { LandmarkFilterModal } from '../components/LandmarkFilterModal';
+import {
+  INITIAL_FILTER_STATE,
+  LandmarkFilterState,
+  applyLandmarkFiltersAndSort,
+  countActiveFilters,
+  extractUniqueTags,
+} from '../utils/landmarkFilters';
 
-interface LandmarksScreenProps {
-  navigation?: any;
-}
-
-export const LandmarksScreen: React.FC<LandmarksScreenProps> = ({ navigation }) => {
+export const LandmarksScreen: React.FC = () => {
   const { colors } = useTheme();
   const { showAlert } = useAlert();
   const [searchQuery, setSearchQuery] = useState('');
   const [landmarks, setLandmarks] = useState<Landmark[]>([]);
-  const [loading, setLoading] = useState<boolean>(true);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [isFilterOpen, setIsFilterOpen] = useState(false);
+  const [filters, setFilters] = useState<LandmarkFilterState>(INITIAL_FILTER_STATE);
+  const [selectedLandmark, setSelectedLandmark] = useState<Landmark | null>(null);
 
-  const fetchLandmarks = async () => {
+  const loadLandmarks = async () => {
     try {
       setLoading(true);
       setError(null);
-      const url = `${API_BASE_URL}/api/landmarks/nearby?lat=49.8418&lng=24.0316&radius=1000`;
-      console.log('Fetching landmarks from:', url);
-      const response = await fetch(url);
-      if (!response.ok) {
-        throw new Error(`HTTP status: ${response.status}`);
-      }
-      const data: Landmark[] = await response.json();
+      const data = await fetchNearbyLandmarks();
       setLandmarks(data);
     } catch (err: any) {
-      console.error('Failed to fetch landmarks:', err);
-      setError(`[${API_BASE_URL}] ${err.message || 'Network error'}`);
+      const message = err.message || 'Network error';
+      setError(message);
       showAlert(
         'error',
         'Помилка завантаження',
-        `Не вдалося отримати список памʼяток (${err.message || 'Network error'}).`
+        `Не вдалося отримати список памʼяток (${message}).`
       );
     } finally {
       setLoading(false);
@@ -55,29 +58,53 @@ export const LandmarksScreen: React.FC<LandmarksScreenProps> = ({ navigation }) 
   };
 
   useEffect(() => {
-    fetchLandmarks();
+    loadLandmarks();
   }, []);
 
-  const filteredLandmarks = landmarks.filter((item) => {
-    const query = searchQuery.toLowerCase();
-    return (
-      item.name.toLowerCase().includes(query) ||
-      item.description.toLowerCase().includes(query) ||
-      (item.category && item.category.toLowerCase().includes(query)) ||
-      (item.architectureStyle && item.architectureStyle.toLowerCase().includes(query))
-    );
-  });
+  const availableCategories = useMemo(
+    () => extractUniqueTags(landmarks, (item) => item.category),
+    [landmarks]
+  );
+
+  const availableStyles = useMemo(
+    () => extractUniqueTags(landmarks, (item) => item.architectureStyle),
+    [landmarks]
+  );
+
+  const filteredLandmarks = useMemo(
+    () => applyLandmarkFiltersAndSort(landmarks, searchQuery, filters),
+    [landmarks, searchQuery, filters]
+  );
+
+  const activeFilterCount = useMemo(() => countActiveFilters(filters), [filters]);
 
   return (
     <View style={[styles.root, { backgroundColor: colors.background }]}>
       <StatusBar
         barStyle="light-content"
-        {...(Platform.OS === 'android' ? { backgroundColor: COLORS.primaryGreen } : {})}
+        {...(Platform.OS === 'android'
+          ? { backgroundColor: COLORS.primaryGreen }
+          : {})}
       />
       <HeaderWithFilter
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
         placeholder="Search Landmarks..."
+        onFilterPress={() => setIsFilterOpen(true)}
+        activeFilterCount={activeFilterCount}
+      />
+      <LandmarkFilterModal
+        visible={isFilterOpen}
+        onClose={() => setIsFilterOpen(false)}
+        filters={filters}
+        onChangeFilters={setFilters}
+        availableCategories={availableCategories}
+        availableStyles={availableStyles}
+        resultsCount={filteredLandmarks.length}
+      />
+      <LandmarkDetailModal
+        landmark={selectedLandmark}
+        onClose={() => setSelectedLandmark(null)}
       />
       <View style={styles.body}>
         {loading ? (
@@ -90,17 +117,22 @@ export const LandmarksScreen: React.FC<LandmarksScreenProps> = ({ navigation }) 
         ) : error ? (
           <View style={styles.centerContainer}>
             <Text style={styles.errorText}>{error}</Text>
-            <TouchableOpacity style={styles.retryButton} onPress={fetchLandmarks}>
+            <TouchableOpacity style={styles.retryButton} onPress={loadLandmarks}>
               <Text style={styles.retryText}>Спробувати ще</Text>
             </TouchableOpacity>
           </View>
         ) : (
           <FlatList
             data={filteredLandmarks}
-            renderItem={({ item }) => <LandmarkCard item={item} />}
+            renderItem={({ item }) => (
+              <LandmarkCard
+                item={item}
+                onPress={() => setSelectedLandmark(item)}
+              />
+            )}
             keyExtractor={(item) => item.id.toString()}
             contentContainerStyle={styles.listPadding}
-            showsVerticalScrollIndicator={true}
+            showsVerticalScrollIndicator
             ListEmptyComponent={
               <View style={styles.centerContainer}>
                 <Text style={[styles.emptyText, { color: colors.textSecondary }]}>
@@ -111,11 +143,7 @@ export const LandmarksScreen: React.FC<LandmarksScreenProps> = ({ navigation }) 
           />
         )}
       </View>
-      <FooterNav
-        navigation={navigation}
-        rightTabLabel="MAP"
-        rightTabTarget="Map"
-      />
+      <FooterNav rightTabLabel="MAP" rightTabTarget="Map" />
     </View>
   );
 };
@@ -123,7 +151,6 @@ export const LandmarksScreen: React.FC<LandmarksScreenProps> = ({ navigation }) 
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: COLORS.backgroundPergament,
   },
   body: {
     flex: 1,
@@ -138,7 +165,6 @@ const styles = StyleSheet.create({
   loadingText: {
     marginTop: 10,
     fontSize: 14,
-    color: COLORS.textSecondary,
   },
   errorText: {
     color: 'crimson',
@@ -148,7 +174,6 @@ const styles = StyleSheet.create({
   },
   emptyText: {
     fontSize: 16,
-    color: COLORS.textSecondary,
     textAlign: 'center',
   },
   retryButton: {

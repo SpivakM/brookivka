@@ -7,49 +7,49 @@ export type ThemePreference = 'system' | 'dark' | 'light';
 
 export interface ThemePalette {
     mode: ThemeMode;
-    background: string;        // Основний фон екрана
-    card: string;              // Фон карток та блоків
-    inputBg: string;           // Фон полів вводу та сегментних перемикачів
-    textPrimary: string;       // Основний текст
-    textSecondary: string;     // Підписи та описи
-    accentGold: string;        // Золотисті/бронзові заголовки та акценти
-    borderBronze: string;      // Рамки
-    borderSubtle: string;      // Тонкі розділювачі
-    buttonPrimary: string;     // Кнопки дій
-    buttonText: string;        // Текст на кнопках
-    headerBg: string;          // Фон верхньої панелі
-    headerButtonBg: string;    // Фон круглих кнопок у шапці
+    background: string;
+    card: string;
+    inputBg: string;
+    textPrimary: string;
+    textSecondary: string;
+    accentGold: string;
+    borderBronze: string;
+    borderSubtle: string;
+    buttonPrimary: string;
+    buttonText: string;
+    headerBg: string;
+    headerButtonBg: string;
 }
 
 export const DARK_THEME: ThemePalette = {
     mode: 'dark',
-    background: '#0F2118',               // Глибокий темно-зелений (темніший за primaryGreen для контрасту карток)
-    card: COLORS.primaryGreen,           // '#1A3D2F'
+    background: '#0F2118',
+    card: COLORS.primaryGreen,
     inputBg: 'rgba(15, 33, 24, 0.65)',
-    textPrimary: COLORS.white,           // '#FFFFFF'
+    textPrimary: COLORS.white,
     textSecondary: '#B8C4BC',
-    accentGold: '#E0D0B0',               // Теплий світло-золотий для темного фону (або COLORS.goldActive)
-    borderBronze: COLORS.borderBronze,   // '#7C5230'
+    accentGold: '#E0D0B0',
+    borderBronze: COLORS.borderBronze,
     borderSubtle: 'rgba(212, 175, 55, 0.25)',
-    buttonPrimary: COLORS.buttonBrown,   // '#8C5A2B'
-    buttonText: COLORS.white,            // '#FFFFFF'
-    headerBg: COLORS.primaryGreen,       // '#1A3D2F'
+    buttonPrimary: COLORS.buttonBrown,
+    buttonText: COLORS.white,
+    headerBg: COLORS.primaryGreen,
     headerButtonBg: 'rgba(255, 255, 255, 0.15)',
 };
 
 export const LIGHT_THEME: ThemePalette = {
     mode: 'light',
-    background: COLORS.backgroundPergament, // '#F7F3E9' — ваш фірмовий пергаментний фон
-    card: COLORS.footerBackground,          // '#F0EAD8' — ваш теплий бежевий для карток (або COLORS.white)
-    inputBg: COLORS.white,                  // '#FFFFFF' — чисті інпути на бежевій картці
-    textPrimary: COLORS.textDark,           // '#000000'
-    textSecondary: COLORS.textSecondary,    // '#333333'
-    accentGold: COLORS.iconBronze,          // '#9E6938' — контрастна бронза для заголовків секцій
-    borderBronze: COLORS.borderBronze,      // '#7C5230'
-    borderSubtle: 'rgba(124, 82, 48, 0.2)', // Напівпрозорий borderBronze для розділювачів
-    buttonPrimary: COLORS.buttonBrown,      // '#8C5A2B'
-    buttonText: COLORS.white,               // '#FFFFFF'
-    headerBg: COLORS.primaryGreen,          // '#1A3D2F' — залишаємо фірмову зелену шапку для впізнаваності бренду
+    background: COLORS.backgroundPergament,
+    card: COLORS.footerBackground,
+    inputBg: COLORS.white,
+    textPrimary: COLORS.textDark,
+    textSecondary: COLORS.textSecondary,
+    accentGold: COLORS.iconBronze,
+    borderBronze: COLORS.borderBronze,
+    borderSubtle: 'rgba(124, 82, 48, 0.2)',
+    buttonPrimary: COLORS.buttonBrown,
+    buttonText: COLORS.white,
+    headerBg: COLORS.primaryGreen,
     headerButtonBg: 'rgba(255, 255, 255, 0.15)',
 };
 

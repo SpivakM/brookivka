@@ -2,8 +2,8 @@ import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
-import { COLORS } from '../constants/theme';
-import { useTheme } from '../context/ThemeContext';
+import { COLORS } from '../../constants/theme';
+import { useTheme } from '../../context/ThemeContext';
 
 interface FooterNavProps {
   navigation?: any;
@@ -24,7 +24,6 @@ export const FooterNav: React.FC<FooterNavProps> = ({
   const ICON_COLOR = themeMode === 'dark' ? colors.accentGold : COLORS.footerBackground;
   const FOOTER_BG = themeMode === 'dark' ? colors.card : COLORS.primaryGreen;
 
-  // Иконка списка с точками (для MENU)
   const renderListIcon = () => (
     <View style={styles.menuIconContainer}>
       <View style={styles.menuDotRow}>
@@ -42,17 +41,12 @@ export const FooterNav: React.FC<FooterNavProps> = ({
     </View>
   );
 
-  // Кастомная иконка церкви (для SITES)
   const renderChurchIcon = () => (
     <View style={styles.churchIconContainer}>
-      {/* Крестик */}
       <View style={[styles.churchCrossVertical, { backgroundColor: ICON_COLOR }]} />
       <View style={[styles.churchCrossHorizontal, { backgroundColor: ICON_COLOR }]} />
-      {/* Купол */}
       <View style={[styles.churchDome, { backgroundColor: ICON_COLOR }]} />
-      {/* Основное здание */}
       <View style={[styles.churchBody, { backgroundColor: ICON_COLOR }]}>
-        {/* Дверь / Арка */}
         <View style={[styles.churchDoor, { backgroundColor: FOOTER_BG }]} />
       </View>
     </View>
@@ -64,7 +58,6 @@ export const FooterNav: React.FC<FooterNavProps> = ({
       style={[styles.footerSafeArea, { backgroundColor: FOOTER_BG }]}
     >
       <View style={styles.bottomBar}>
-        {/* ЛЕВАЯ КНОПКА (CAM или SITES) */}
         <TouchableOpacity
           style={styles.navButton}
           onPress={() => navigation.navigate(leftTabTarget)}
@@ -80,7 +73,6 @@ export const FooterNav: React.FC<FooterNavProps> = ({
           <Text style={[styles.navText, { color: ICON_COLOR }]}>{leftTabLabel}</Text>
         </TouchableOpacity>
 
-        {/* ЦЕНТРАЛЬНАЯ КНОПКА (MENU) */}
         <TouchableOpacity
           style={styles.navButton}
           onPress={() => navigation.navigate('Entry')}
@@ -90,7 +82,6 @@ export const FooterNav: React.FC<FooterNavProps> = ({
           <Text style={[styles.navText, { color: ICON_COLOR }]}>MENU</Text>
         </TouchableOpacity>
 
-        {/* ПРАВАЯ КНОПКА (MAP или SITES) */}
         <TouchableOpacity
           style={styles.navButton}
           onPress={() => navigation.navigate(rightTabTarget)}
@@ -158,7 +149,6 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     letterSpacing: 0.8,
   },
-  // CAM
   camIconOuter: {
     width: 32,
     height: 24,
@@ -173,7 +163,6 @@ const styles = StyleSheet.create({
     borderWidth: 2.5,
     borderColor: COLORS.primaryGreen,
   },
-  // MENU
   menuIconContainer: {
     width: 28,
     height: 24,
@@ -194,7 +183,6 @@ const styles = StyleSheet.create({
     height: 3.5,
     borderRadius: 2,
   },
-  // MAP
   mapIconContainer: {
     width: 30,
     height: 24,
@@ -207,7 +195,6 @@ const styles = StyleSheet.create({
     height: 22,
     borderRadius: 1.5,
   },
-  // CHURCH (SITES)
   churchIconContainer: {
     width: 26,
     height: 24,

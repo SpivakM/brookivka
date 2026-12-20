@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { API_BASE_URL } from '../constants/apiConfig';
+import { GoogleSignin } from '@react-native-google-signin/google-signin';
+import { apiRequest } from '../api/apiClient';
 
 export interface UserProfile {
     id?: string | number;
@@ -14,12 +15,21 @@ interface UpdateProfilePayload {
     newPassword?: string;
 }
 
+interface AuthResponse {
+    token?: string;
+    accessToken?: string;
+    id?: string | number;
+    name?: string;
+    user?: UserProfile;
+}
+
 interface AuthContextType {
     user: UserProfile | null;
     token: string | null;
     isLoading: boolean;
     isInitializing: boolean;
     login: (email: string, password: string) => Promise<void>;
+    loginWithGoogle: () => Promise<void>;
     register: (name: string, email: string, password: string) => Promise<void>;
     updateProfile: (payload: UpdateProfilePayload) => Promise<void>;
     deleteAccount: () => Promise<void>;
@@ -30,6 +40,11 @@ const TOKEN_KEY = '@brookivka_auth_token';
 const USER_KEY = '@brookivka_auth_user';
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
+
+GoogleSignin.configure({
+    webClientId: '742514021737-noah296n13ipj700n0ocg6qljmig66q2.apps.googleusercontent.com',
+    offlineAccess: false,
+});
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
     const [user, setUser] = useState<UserProfile | null>(null);
@@ -77,28 +92,50 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         ]);
     };
 
+    const extractAuthData = (data: AuthResponse, fallbackEmail: string, fallbackName?: string) => {
+        const authToken = data.token || data.accessToken || '';
+        const userProfile: UserProfile = data.user || {
+            id: data.id,
+            name: data.name || fallbackName || fallbackEmail.split('@')[0],
+            email: fallbackEmail,
+        };
+        return { authToken, userProfile };
+    };
+
     const login = async (email: string, password: string) => {
         setIsLoading(true);
         try {
-            const response = await fetch(`${API_BASE_URL}/api/auth/login`, {
+            const cleanEmail = email.trim();
+            const data = await apiRequest<AuthResponse>('/api/auth/login', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ email: email.trim(), password }),
+                body: { email: cleanEmail, password },
             });
+            const { authToken, userProfile } = extractAuthData(data, cleanEmail);
+            await persistSession(authToken, userProfile);
+        } finally {
+            setIsLoading(false);
+        }
+    };
 
-            const data = await response.json().catch(() => ({}));
-            if (!response.ok) {
-                throw new Error(data.message || data.error || 'Невірна пошта або пароль');
+    const loginWithGoogle = async () => {
+        setIsLoading(true);
+        try {
+            await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
+            await GoogleSignin.signOut().catch(() => { });
+
+            const response = await GoogleSignin.signIn();
+            const idToken = response.data?.idToken;
+
+            if (!idToken) {
+                throw new Error('Не вдалося отримати токен від Google');
             }
 
-            const authToken = data.token || data.accessToken;
-            const userProfile: UserProfile = data.user || {
-                id: data.id,
-                name: data.name || email.split('@')[0],
-                email: email.trim(),
-            };
+            const data = await apiRequest<{ token: string; user: UserProfile }>('/api/auth/google', {
+                method: 'POST',
+                body: { idToken },
+            });
 
-            await persistSession(authToken, userProfile);
+            await persistSession(data.token, data.user);
         } finally {
             setIsLoading(false);
         }
@@ -107,28 +144,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const register = async (name: string, email: string, password: string) => {
         setIsLoading(true);
         try {
-            const response = await fetch(`${API_BASE_URL}/api/auth/register`, {
+            const cleanName = name.trim();
+            const cleanEmail = email.trim();
+            const data = await apiRequest<AuthResponse>('/api/auth/register', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    name: name.trim(),
-                    email: email.trim(),
-                    password,
-                }),
+                body: { name: cleanName, email: cleanEmail, password },
             });
-
-            const data = await response.json().catch(() => ({}));
-            if (!response.ok) {
-                throw new Error(data.message || data.error || 'Помилка під час реєстрації');
-            }
-
-            const authToken = data.token || data.accessToken;
-            const userProfile: UserProfile = data.user || {
-                id: data.id,
-                name: name.trim(),
-                email: email.trim(),
-            };
-
+            const { authToken, userProfile } = extractAuthData(data, cleanEmail, cleanName);
             await persistSession(authToken, userProfile);
         } finally {
             setIsLoading(false);
@@ -142,19 +164,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
         setIsLoading(true);
         try {
-            const response = await fetch(`${API_BASE_URL}/api/auth/profile`, {
+            const data = await apiRequest<{ user?: UserProfile }>('/api/auth/profile', {
                 method: 'PUT',
-                headers: {
-                    'Content-Type': 'application/json',
-                    Authorization: `Bearer ${token}`,
-                },
-                body: JSON.stringify(payload),
+                token,
+                body: payload,
             });
-
-            const data = await response.json().catch(() => ({}));
-            if (!response.ok) {
-                throw new Error(data.message || 'Не вдалося оновити профіль');
-            }
 
             if (data.user) {
                 setUser(data.user);
@@ -173,18 +187,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
         setIsLoading(true);
         try {
-            const response = await fetch(`${API_BASE_URL}/api/auth/profile`, {
+            await apiRequest('/api/auth/profile', {
                 method: 'DELETE',
-                headers: {
-                    Authorization: `Bearer ${token}`,
-                },
+                token,
             });
-
-            if (!response.ok && response.status !== 401) {
-                const data = await response.json().catch(() => ({}));
-                throw new Error(data.message || 'Не вдалося видалити акаунт');
-            }
-
             await clearSession();
         } finally {
             setIsLoading(false);
@@ -192,6 +198,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
 
     const logout = async () => {
+        await GoogleSignin.signOut().catch(() => { });
         await clearSession();
     };
 
@@ -203,6 +210,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 isLoading,
                 isInitializing,
                 login,
+                loginWithGoogle,
                 register,
                 updateProfile,
                 deleteAccount,

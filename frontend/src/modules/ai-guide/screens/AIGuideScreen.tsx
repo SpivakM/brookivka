@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   View,
   Text,
@@ -11,82 +11,105 @@ import {
   Platform,
   StatusBar,
   ImageBackground,
+  ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { COLORS } from '../../../shared/constants/theme';
-import { FooterNav } from '../../../shared/components/FooterNav';
+import { FooterNav } from '../../../shared/components/layout/FooterNav';
+import { useAuth } from '../../../shared/context/AuthContext';
+import {
+  fetchSuggestedRoutesContext,
+  sendAiGuideMessage,
+} from '../api/aiGuideApi';
+import { AIGuideRouteParams, ChatMessage } from '../types/aiGuide.types';
 
-// Локальне фонове зображення бруківки
 const COBBLESTONE_BG = require('../../../assets/images/cobblestone_bg.jpg');
 
-interface Message {
-  id: string;
-  sender: 'user' | 'ai';
-  text: string;
-}
+const DEFAULT_LANDMARK_IMAGE =
+  'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTP45Z-Um2DKaeYkRKhBhAPjF4YKJ57j5rz5zvyOqkXTA&s=10';
+
+const DEFAULT_LANDMARK_CONTEXT =
+  'Архітектурна перлина Львова у стилі неоренесансу, зведена на початку XX століття за проєктом архітектора Зиґмунта Ґорґолевського.';
 
 interface AIGuideScreenProps {
   navigation?: any;
   route?: {
-    params?: {
-      landmarkId?: string;
-      landmarkName?: string;
-      initialContext?: string;
-      imageUri?: string;
-    };
+    params?: AIGuideRouteParams;
   };
 }
 
-// Ось тут має експортуватися саме AIGuideScreen:
 export const AIGuideScreen: React.FC<AIGuideScreenProps> = ({ navigation, route }) => {
+  const { token } = useAuth();
   const landmarkName = route?.params?.landmarkName || 'ЛЬВІВСЬКА ОПЕРА';
+  const landmarkImage = route?.params?.imageUri || DEFAULT_LANDMARK_IMAGE;
+  const initialDescription = route?.params?.initialContext || DEFAULT_LANDMARK_CONTEXT;
 
-  const landmarkImage =
-    route?.params?.imageUri ||
-    'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTP45Z-Um2DKaeYkRKhBhAPjF4YKJ57j5rz5zvyOqkXTA&s=10';
-
-  const initialDescription =
-    route?.params?.initialContext ||
-    'Архітектурна перлина Львова у стилі неоренесансу, зведена на початку XX століття за проєктом архітектора Зиґмунта Ґорґолевського.';
-
-  const [messages, setMessages] = useState<Message[]>([
+  const [messages, setMessages] = useState<ChatMessage[]>([
     {
-      id: '1',
-      sender: 'user',
-      text: 'Розкажи про Дзеркальну залу театру',
-    },
-    {
-      id: '2',
+      id: 'welcome',
       sender: 'ai',
-      text: 'Вітаю! Дзеркальна зала (фоє) — один із найкрасивіших інтер\'єрів театру. Вона оздоблена ліпниною з позолотою, настінними картинами-алегоріями чотирьох пір року та величезними дзеркалами, які візуально розширюють простір.',
+      text: `Вітаю біля локації «${landmarkName}»! Я твій персональний екскурсовод Brookivka. Питай усе, що цікавить — від історичних фактів до міських легенд.`,
     },
   ]);
 
   const [inputText, setInputText] = useState('');
-  const flatListRef = useRef<FlatList>(null);
+  const [isLoading, setIsLoading] = useState(false);
+  const [suggestedRoutesContext, setSuggestedRoutesContext] = useState('');
+  const flatListRef = useRef<FlatList<ChatMessage>>(null);
 
-  const handleSendMessage = () => {
-    if (!inputText.trim()) return;
+  useEffect(() => {
+    fetchSuggestedRoutesContext().then(setSuggestedRoutesContext);
+  }, []);
 
-    const userMsg: Message = {
+  const handleSendMessage = async () => {
+    const prompt = inputText.trim();
+    if (!prompt || isLoading) return;
+
+    const userMsg: ChatMessage = {
       id: Date.now().toString(),
       sender: 'user',
-      text: inputText.trim(),
+      text: prompt,
     };
 
     setMessages((prev) => [...prev, userMsg]);
-    const prompt = inputText.trim();
     setInputText('');
+    setIsLoading(true);
 
-    setTimeout(() => {
-      const aiReply: Message = {
-        id: (Date.now() + 1).toString(),
-        sender: 'ai',
-        text: `Відповідь гіда про "${prompt}": Львівська опера стоїть прямо над річкою Полтвою, яку наприкінці XIX століття заховали в підземний колектор безпосередньо перед будівництвом театру.`,
-      };
-      setMessages((prev) => [...prev, aiReply]);
-      flatListRef.current?.scrollToEnd({ animated: true });
-    }, 700);
+    try {
+      const replyText = await sendAiGuideMessage(
+        {
+          landmarkName,
+          context: initialDescription,
+          userMessage: prompt,
+          suggestedRoutesContext,
+        },
+        token
+      );
+
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: (Date.now() + 1).toString(),
+          sender: 'ai',
+          text: replyText,
+        },
+      ]);
+    } catch (error) {
+      console.error('AI Guide fetch error:', error);
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: (Date.now() + 1).toString(),
+          sender: 'ai',
+          text: 'Не вдалося зв’язатися з AI-гідом. Перевір, чи запущений бекенд та чи налаштований ключ.',
+        },
+      ]);
+    } finally {
+      setIsLoading(false);
+      setTimeout(() => {
+        flatListRef.current?.scrollToEnd({ animated: true });
+      }, 100);
+    }
   };
 
   return (
@@ -133,11 +156,19 @@ export const AIGuideScreen: React.FC<AIGuideScreenProps> = ({ navigation, route 
                   resizeMode="cover"
                 />
                 <View style={styles.landmarkTextContainer}>
-                  <Text style={styles.landmarkDescription} numberOfLines={8}>
+                  <Text style={styles.landmarkDescription}>
                     {initialDescription}
                   </Text>
                 </View>
               </View>
+            }
+            ListFooterComponent={
+              isLoading ? (
+                <View style={[styles.messageBubble, styles.aiBubble, styles.loadingBubble]}>
+                  <ActivityIndicator size="small" color={COLORS.primaryGreen} />
+                  <Text style={styles.aiMessageText}>Гід готує відповідь...</Text>
+                </View>
+              ) : undefined
             }
             renderItem={({ item }) => (
               <View
@@ -167,10 +198,15 @@ export const AIGuideScreen: React.FC<AIGuideScreenProps> = ({ navigation, route 
               onChangeText={setInputText}
               onSubmitEditing={handleSendMessage}
               returnKeyType="send"
+              editable={!isLoading}
             />
             <TouchableOpacity
-              style={styles.sendButton}
+              style={[
+                styles.sendButton,
+                (!inputText.trim() || isLoading) && styles.sendButtonDisabled,
+              ]}
               onPress={handleSendMessage}
+              disabled={!inputText.trim() || isLoading}
               activeOpacity={0.8}
             >
               <Text style={styles.sendIcon}>➤</Text>
@@ -240,12 +276,12 @@ const styles = StyleSheet.create({
     paddingBottom: 20,
   },
   landmarkCard: {
-    flexDirection: 'row',
+    flexDirection: 'column',
     backgroundColor: COLORS.backgroundPergament,
     borderWidth: 2,
     borderColor: COLORS.borderBronze,
     borderRadius: 18,
-    padding: 10,
+    padding: 12,
     marginBottom: 20,
     shadowColor: '#000000',
     shadowOffset: { width: 0, height: 3 },
@@ -254,19 +290,18 @@ const styles = StyleSheet.create({
     elevation: 4,
   },
   landmarkImage: {
-    width: 120,
-    height: 145,
+    width: '100%',
+    height: 170,
     borderRadius: 12,
     backgroundColor: '#E0D0B0',
+    marginBottom: 10,
   },
   landmarkTextContainer: {
-    flex: 1,
-    paddingLeft: 12,
-    justifyContent: 'center',
+    width: '100%',
   },
   landmarkDescription: {
-    fontSize: 13,
-    lineHeight: 18,
+    fontSize: 13.5,
+    lineHeight: 19,
     color: COLORS.textDark,
   },
   messageBubble: {
@@ -276,6 +311,11 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     marginBottom: 12,
     borderWidth: 1.5,
+  },
+  loadingBubble: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
   userBubble: {
     alignSelf: 'flex-end',
@@ -329,6 +369,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     elevation: 2,
+  },
+  sendButtonDisabled: {
+    opacity: 0.5,
   },
   sendIcon: {
     color: COLORS.white,
