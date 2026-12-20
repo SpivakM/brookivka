@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Path, Circle } from 'react-native-svg';
 import { COLORS } from '../../constants/theme';
 
 interface HeaderNavProps {
@@ -43,11 +44,25 @@ export const HeaderNav: React.FC<HeaderNavProps> = ({
       </View>
 
       <TouchableOpacity
-        style={styles.profileButton}
+        style={styles.headerButton}
         activeOpacity={0.7}
         onPress={onProfilePress}
       >
-        <Text style={styles.profileIcon}>👤</Text>
+        <Svg width={20} height={20} viewBox="0 0 24 24" fill="none">
+          <Circle
+            cx={12}
+            cy={8}
+            r={4}
+            stroke="#E0D0B0"
+            strokeWidth={2}
+          />
+          <Path
+            d="M5 20C5 16.6863 8.13401 14 12 14C15.866 14 19 16.6863 19 20"
+            stroke="#E0D0B0"
+            strokeWidth={2}
+            strokeLinecap="round"
+          />
+        </Svg>
       </TouchableOpacity>
     </View>
   );
@@ -96,17 +111,5 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: '700',
     letterSpacing: 1.5,
-  },
-  profileButton: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    backgroundColor: COLORS.buttonBrown,
-    justifyContent: 'center',
-    alignItems: 'center',
-    elevation: 2,
-  },
-  profileIcon: {
-    fontSize: 18,
   },
 });
